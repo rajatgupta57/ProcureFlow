@@ -1,0 +1,151 @@
+package com.procureflow.purchaserequest;
+
+import com.procureflow.employee.Employee;
+import com.procureflow.employee.EmployeeRepository;
+import com.procureflow.employee.EmployeeRole;
+import com.procureflow.employee.exception.EmployeeNotFoundException;
+import com.procureflow.purchaserequest.dto.PurchaseRequestPageResponse;
+import com.procureflow.purchaserequest.dto.PurchaseRequestRequest;
+import com.procureflow.purchaserequest.dto.PurchaseRequestResponse;
+import com.procureflow.purchaserequest.exception.InvalidPurchaseRequestException;
+import com.procureflow.purchaserequest.exception.PurchaseRequestNotFoundException;
+import com.procureflow.purchaserequest.exception.PurchaseRequestStateException;
+import com.procureflow.vendor.Vendor;
+import com.procureflow.vendor.VendorRepository;
+import java.math.BigDecimal;
+import java.time.Year;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class PurchaseRequestService {
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final BigDecimal MAX_MONEY = new BigDecimal("9999999999999.99");
+
+    private final PurchaseRequestRepository purchaseRequestRepository;
+    private final EmployeeRepository employeeRepository;
+    private final VendorRepository vendorRepository;
+
+    public PurchaseRequestService(PurchaseRequestRepository purchaseRequestRepository,
+            EmployeeRepository employeeRepository, VendorRepository vendorRepository) {
+        this.purchaseRequestRepository = purchaseRequestRepository;
+        this.employeeRepository = employeeRepository;
+        this.vendorRepository = vendorRepository;
+    }
+
+    @Transactional
+    public PurchaseRequestResponse create(UUID employeeId, PurchaseRequestRequest request) {
+        Employee employee = findActiveEmployee(employeeId);
+        Employee manager = findAssignedManager(employee);
+        Vendor vendor = findActiveVendor(request.vendorId());
+        var itemData = toItemData(request);
+        long sequence = purchaseRequestRepository.nextRequestNumber();
+        String requestNumber = "PR-%d-%06d".formatted(Year.now(ZoneOffset.UTC).getValue(), sequence);
+
+        PurchaseRequest purchaseRequest = new PurchaseRequest(UUID.randomUUID(), requestNumber, employee, manager,
+                vendor, request.title(), request.description(), request.requiredDate(), itemData);
+        return PurchaseRequestResponse.from(purchaseRequestRepository.saveAndFlush(purchaseRequest));
+    }
+
+    public PurchaseRequestPageResponse list(UUID employeeId, int page, int size) {
+        findActiveEmployee(employeeId);
+        if (page < 0) throw new InvalidPurchaseRequestException("Page must be zero or greater");
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidPurchaseRequestException("Page size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+
+        Page<PurchaseRequest> result = purchaseRequestRepository.findAllByRequestedBy_Id(employeeId,
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return new PurchaseRequestPageResponse(result.getContent().stream()
+                .map(PurchaseRequestResponse::from).toList(), result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages(), result.isLast());
+    }
+
+    public PurchaseRequestResponse getById(UUID employeeId, UUID requestId) {
+        findActiveEmployee(employeeId);
+        return PurchaseRequestResponse.from(findOwnedRequest(employeeId, requestId));
+    }
+
+    @Transactional
+    public PurchaseRequestResponse update(UUID employeeId, UUID requestId, PurchaseRequestRequest request) {
+        findActiveEmployee(employeeId);
+        PurchaseRequest purchaseRequest = findOwnedRequest(employeeId, requestId);
+        ensurePending(purchaseRequest, "updated");
+        Vendor vendor = findActiveVendor(request.vendorId());
+        var itemData = toItemData(request);
+        purchaseRequest.updateDetails(request.title(), request.description(), request.requiredDate(),
+                itemData);
+        purchaseRequest.updateVendor(vendor);
+        return PurchaseRequestResponse.from(purchaseRequestRepository.saveAndFlush(purchaseRequest));
+    }
+
+    @Transactional
+    public PurchaseRequestResponse cancel(UUID employeeId, UUID requestId) {
+        findActiveEmployee(employeeId);
+        PurchaseRequest purchaseRequest = findOwnedRequest(employeeId, requestId);
+        ensurePending(purchaseRequest, "cancelled");
+        purchaseRequest.cancel();
+        return PurchaseRequestResponse.from(purchaseRequestRepository.saveAndFlush(purchaseRequest));
+    }
+
+    private Employee findActiveEmployee(UUID id) {
+        return employeeRepository.findByIdAndRoleAndActiveTrue(id, EmployeeRole.EMPLOYEE)
+                .orElseThrow(() -> new EmployeeNotFoundException(id));
+    }
+
+    private Employee findAssignedManager(Employee employee) {
+        UUID managerId = employee.getManagerId();
+        if (managerId == null) {
+            throw new InvalidPurchaseRequestException("Employee has no assigned manager");
+        }
+        if (employee.getId().equals(managerId)) {
+            throw new InvalidPurchaseRequestException("An employee cannot be their own assigned manager");
+        }
+        return employeeRepository.findByIdAndRoleAndActiveTrue(managerId, EmployeeRole.MANAGER)
+                .orElseThrow(() -> new InvalidPurchaseRequestException(
+                        "Employee's assigned manager is missing or inactive"));
+    }
+
+    private Vendor findActiveVendor(UUID vendorId) {
+        return vendorRepository.findById(vendorId).filter(Vendor::isActive)
+                .orElseThrow(() -> new InvalidPurchaseRequestException("Active preferred vendor not found"));
+    }
+
+    private PurchaseRequest findOwnedRequest(UUID employeeId, UUID requestId) {
+        return purchaseRequestRepository.findByIdAndRequestedBy_Id(requestId, employeeId)
+                .orElseThrow(() -> new PurchaseRequestNotFoundException(requestId));
+    }
+
+    private void ensurePending(PurchaseRequest request, String action) {
+        if (request.getStatus() != PurchaseRequestStatus.PENDING_APPROVAL) {
+            throw new PurchaseRequestStateException("Only pending requests can be " + action);
+        }
+    }
+
+    private List<PurchaseRequest.PurchaseRequestItemData> toItemData(PurchaseRequestRequest request) {
+        BigDecimal total = BigDecimal.ZERO;
+        List<PurchaseRequest.PurchaseRequestItemData> items = new ArrayList<>();
+        for (var item : request.items()) {
+            BigDecimal lineTotal = item.quantity().multiply(item.estimatedUnitPrice())
+                    .setScale(2, java.math.RoundingMode.HALF_UP);
+            if (lineTotal.compareTo(MAX_MONEY) > 0) {
+                throw new InvalidPurchaseRequestException("An estimated line total exceeds the supported amount");
+            }
+            total = total.add(lineTotal);
+            if (total.compareTo(MAX_MONEY) > 0) {
+                throw new InvalidPurchaseRequestException("Estimated request total exceeds the supported amount");
+            }
+            items.add(new PurchaseRequest.PurchaseRequestItemData(item.itemName(), item.description(),
+                    item.quantity(), item.estimatedUnitPrice()));
+        }
+        return List.copyOf(items);
+    }
+}
