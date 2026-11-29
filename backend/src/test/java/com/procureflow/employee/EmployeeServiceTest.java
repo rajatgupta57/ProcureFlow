@@ -1,0 +1,130 @@
+package com.procureflow.employee;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.procureflow.employee.dto.EmployeeRequest;
+import com.procureflow.employee.dto.EmployeeUpdateRequest;
+import com.procureflow.employee.exception.DuplicateEmployeeException;
+import com.procureflow.employee.exception.InvalidManagerException;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+@ExtendWith(MockitoExtension.class)
+class EmployeeServiceTest {
+    @Mock private EmployeeRepository employeeRepository;
+    @Mock private BCryptPasswordEncoder passwordEncoder;
+    @InjectMocks private EmployeeService employeeService;
+
+    @Test
+    void createStoresOnlyEncodedPasswordAndFixedEmployeeRole() {
+        when(employeeRepository.existsByEmailIgnoreCase("alex@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("strong-password")).thenReturn("bcrypt-hash");
+        when(employeeRepository.saveAndFlush(any(Employee.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = employeeService.create(new EmployeeRequest(" Alex Employee ", "Alex@Example.com",
+                "strong-password", null));
+
+        ArgumentCaptor<Employee> captor = ArgumentCaptor.forClass(Employee.class);
+        verify(employeeRepository).saveAndFlush(captor.capture());
+        assertEquals("Alex Employee", response.fullName());
+        assertEquals("alex@example.com", response.email());
+        assertEquals(EmployeeRole.EMPLOYEE, captor.getValue().getRole());
+        assertEquals("bcrypt-hash", readPasswordHash(captor.getValue()));
+        assertNotEquals("strong-password", readPasswordHash(captor.getValue()));
+        assertFalse(response.toString().contains("bcrypt-hash"));
+    }
+
+    @Test
+    void createHashesInitialPasswordWithBcrypt() {
+        EmployeeService serviceWithBcrypt = new EmployeeService(employeeRepository, new BCryptPasswordEncoder());
+        when(employeeRepository.existsByEmailIgnoreCase("alex@example.com")).thenReturn(false);
+        when(employeeRepository.saveAndFlush(any(Employee.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        serviceWithBcrypt.create(new EmployeeRequest("Alex", "alex@example.com", "strong-password", null));
+
+        ArgumentCaptor<Employee> captor = ArgumentCaptor.forClass(Employee.class);
+        verify(employeeRepository).saveAndFlush(captor.capture());
+        String hash = readPasswordHash(captor.getValue());
+        assertNotEquals("strong-password", hash);
+        org.junit.jupiter.api.Assertions.assertTrue(new BCryptPasswordEncoder().matches("strong-password", hash));
+    }
+
+    @Test
+    void createRejectsDuplicateEmailBeforeEncodingOrSaving() {
+        when(employeeRepository.existsByEmailIgnoreCase("alex@example.com")).thenReturn(true);
+
+        assertThrows(DuplicateEmployeeException.class, () -> employeeService.create(
+                new EmployeeRequest("Alex", "alex@example.com", "strong-password", null)));
+
+        verify(passwordEncoder, never()).encode(any());
+        verify(employeeRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createRejectsInvalidManager() {
+        UUID managerId = UUID.randomUUID();
+        when(employeeRepository.existsByEmailIgnoreCase("alex@example.com")).thenReturn(false);
+        when(employeeRepository.existsByIdAndRoleAndActiveTrue(managerId, EmployeeRole.MANAGER)).thenReturn(false);
+
+        assertThrows(InvalidManagerException.class, () -> employeeService.create(
+                new EmployeeRequest("Alex", "alex@example.com", "strong-password", managerId)));
+        verify(passwordEncoder, never()).encode(any());
+    }
+
+    @Test
+    void updateChangesProfileButDoesNotChangePassword() {
+        UUID id = UUID.randomUUID();
+        Employee employee = new Employee(id, "Alex", "alex@example.com", "existing-hash", null);
+        when(employeeRepository.findById(id)).thenReturn(Optional.of(employee));
+        when(employeeRepository.existsByEmailIgnoreCaseAndIdNot("alex.new@example.com", id)).thenReturn(false);
+        when(employeeRepository.saveAndFlush(employee)).thenReturn(employee);
+
+        var response = employeeService.update(id,
+                new EmployeeUpdateRequest("Alex New", "alex.new@example.com", null));
+
+        assertEquals("Alex New", response.fullName());
+        assertEquals("alex.new@example.com", response.email());
+        assertEquals("existing-hash", readPasswordHash(employee));
+        verify(passwordEncoder, never()).encode(any());
+    }
+
+    @Test
+    void deactivateSoftDeactivatesEmployee() {
+        UUID id = UUID.randomUUID();
+        Employee employee = new Employee(id, "Alex", "alex@example.com", "hash", null);
+        when(employeeRepository.findById(id)).thenReturn(Optional.of(employee));
+        when(employeeRepository.save(employee)).thenReturn(employee);
+
+        var response = employeeService.deactivate(id);
+
+        assertFalse(response.active());
+        verify(employeeRepository).save(employee);
+        verify(employeeRepository, never()).delete(any());
+    }
+
+    private String readPasswordHash(Employee employee) {
+        try {
+            var field = Employee.class.getDeclaredField("passwordHash");
+            field.setAccessible(true);
+            return (String) field.get(employee);
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError(exception);
+        }
+    }
+}
