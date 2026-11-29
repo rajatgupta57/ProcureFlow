@@ -98,6 +98,10 @@ public class PurchaseRequest {
 
     public void cancel() { this.status = PurchaseRequestStatus.CANCELLED; }
 
+    public void approve() { this.status = PurchaseRequestStatus.APPROVED; }
+
+    public void reject() { this.status = PurchaseRequestStatus.REJECTED; }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
