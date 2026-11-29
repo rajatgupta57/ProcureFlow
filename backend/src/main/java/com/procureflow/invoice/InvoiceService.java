@@ -1,0 +1,124 @@
+package com.procureflow.invoice;
+
+import com.procureflow.employee.EmployeeRepository;
+import com.procureflow.employee.EmployeeRole;
+import com.procureflow.invoice.dto.InvoicePageResponse;
+import com.procureflow.invoice.dto.InvoiceRequest;
+import com.procureflow.invoice.dto.InvoiceResponse;
+import com.procureflow.invoice.exception.InvoiceNotFoundException;
+import com.procureflow.invoice.exception.InvoiceFileNotFoundException;
+import com.procureflow.invoice.exception.InvoiceRuleException;
+import com.procureflow.purchaseorder.PurchaseOrder;
+import com.procureflow.purchaseorder.PurchaseOrderRepository;
+import com.procureflow.purchaseorder.PurchaseOrderStatus;
+import com.procureflow.purchaseorder.exception.PurchaseOrderNotFoundException;
+import com.procureflow.vendor.Vendor;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+@Service
+@Transactional(readOnly = true)
+public class InvoiceService {
+    public static final long MAX_FILE_SIZE = 10 * 1024 * 1024;
+    private final InvoiceRepository invoices;
+    private final PurchaseOrderRepository purchaseOrders;
+    private final EmployeeRepository employees;
+    private final FileStorageService storage;
+
+    public InvoiceService(InvoiceRepository invoices, PurchaseOrderRepository purchaseOrders,
+            EmployeeRepository employees, FileStorageService storage) {
+        this.invoices = invoices; this.purchaseOrders = purchaseOrders;
+        this.employees = employees; this.storage = storage;
+    }
+
+    @Transactional
+    public InvoiceResponse register(UUID financeUserId, InvoiceRequest request, MultipartFile file) {
+        if (!employees.existsByIdAndRoleAndActiveTrue(financeUserId, EmployeeRole.FINANCE))
+            throw new InvoiceRuleException("An active Finance user is required to upload an invoice");
+        validateFile(file);
+        PurchaseOrder po = purchaseOrders.findById(request.purchaseOrderId())
+                .orElseThrow(() -> new PurchaseOrderNotFoundException(request.purchaseOrderId()));
+        if (po.getStatus() != PurchaseOrderStatus.SENT && po.getStatus() != PurchaseOrderStatus.PARTIALLY_BILLED)
+            throw new InvoiceRuleException("Invoices can only be registered against SENT or PARTIALLY_BILLED purchase orders");
+        if (request.dueDate() != null && request.dueDate().isBefore(request.invoiceDate()))
+            throw new InvoiceRuleException("Due date cannot be before invoice date");
+        BigDecimal amount;
+        BigDecimal tax;
+        try {
+            amount = request.invoiceAmount().setScale(2, RoundingMode.UNNECESSARY);
+            tax = request.taxAmount() == null ? null : request.taxAmount().setScale(2, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException ex) {
+            throw new InvoiceRuleException("Invoice monetary values support at most two decimal places", ex);
+        }
+        if (amount.precision() > 15 || (tax != null && tax.precision() > 15))
+            throw new InvoiceRuleException("Invoice amount exceeds supported precision");
+        Vendor vendor = po.getVendor();
+        if (invoices.existsByVendor_IdAndInvoiceNumber(vendor.getId(), request.invoiceNumber().trim()))
+            throw new InvoiceRuleException("Invoice number already exists for this vendor");
+        FileStorageService.StoredFile stored;
+        try { stored = storage.store(file); }
+        catch (IOException ex) { throw new InvoiceRuleException("Could not store invoice PDF", ex); }
+        Invoice invoice = new Invoice(UUID.randomUUID(), request.invoiceNumber().trim(), po, vendor,
+                request.invoiceDate(), request.dueDate(), amount, tax, stored.reference(),
+                stored.originalFileName(), stored.sizeBytes());
+        try { return InvoiceResponse.from(invoices.saveAndFlush(invoice)); }
+        catch (DataIntegrityViolationException ex) {
+            try { storage.delete(stored.reference()); } catch (IOException ignored) { }
+            throw new InvoiceRuleException("Invoice number already exists for this vendor", ex);
+        } catch (RuntimeException ex) {
+            try { storage.delete(stored.reference()); } catch (IOException ignored) { }
+            throw ex;
+        }
+    }
+
+    public InvoiceResponse getById(UUID id) { return InvoiceResponse.from(requireInvoice(id)); }
+
+    public InvoicePageResponse list(UUID poId, UUID vendorId, InvoiceStatus status, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) throw new InvoiceRuleException("Page must be >= 0 and size must be between 1 and 100");
+        Page<Invoice> result = invoices.search(poId, vendorId, status,
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return new InvoicePageResponse(result.getContent().stream().map(InvoiceResponse::from).toList(),
+                result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages(), result.isLast());
+    }
+
+    @Transactional
+    public InvoiceResponse updateStatus(UUID financeUserId, UUID invoiceId, InvoiceStatus status) {
+        if (!employees.existsByIdAndRoleAndActiveTrue(financeUserId, EmployeeRole.FINANCE))
+            throw new InvoiceRuleException("An active Finance user is required to update invoice status");
+        Invoice invoice = requireInvoice(invoiceId);
+        try { invoice.transitionTo(status); }
+        catch (IllegalStateException ex) { throw new InvoiceRuleException(ex.getMessage()); }
+        return InvoiceResponse.from(invoices.saveAndFlush(invoice));
+    }
+
+    public DownloadedInvoice download(UUID id) {
+        Invoice invoice = requireInvoice(id);
+        try { return new DownloadedInvoice(storage.load(invoice.getFileReference()), invoice.getOriginalFileName()); }
+        catch (IOException ex) { throw new InvoiceFileNotFoundException(id, ex); }
+    }
+
+    private Invoice requireInvoice(UUID id) { return invoices.findById(id).orElseThrow(() -> new InvoiceNotFoundException(id)); }
+    private void validateFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) throw new InvoiceRuleException("Invoice PDF file is required");
+        if (file.getSize() > MAX_FILE_SIZE) throw new InvoiceRuleException("Invoice PDF must not exceed 10 MB");
+        String name = file.getOriginalFilename();
+        if (name == null || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf"))
+            throw new InvoiceRuleException("Only PDF files are accepted");
+        try (var input = file.getInputStream()) {
+            byte[] signature = input.readNBytes(5);
+            if (!java.util.Arrays.equals(signature, "%PDF-".getBytes(java.nio.charset.StandardCharsets.US_ASCII)))
+                throw new InvoiceRuleException("Uploaded file is not a valid PDF");
+        } catch (IOException ex) { throw new InvoiceRuleException("Could not read uploaded file", ex); }
+    }
+    public record DownloadedInvoice(Resource resource, String fileName) { }
+}

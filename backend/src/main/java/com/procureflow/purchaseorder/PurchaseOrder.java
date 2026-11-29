@@ -111,6 +111,7 @@ public class PurchaseOrder {
     public UUID getPurchaseRequestId() { return purchaseRequest.getId(); }
     public String getRequestNumber() { return purchaseRequest.getRequestNumber(); }
     public UUID getVendorId() { return vendor.getId(); }
+    public Vendor getVendor() { return vendor; }
     public String getVendorName() { return vendor.getCompanyName(); }
     public UUID getCreatedById() { return createdBy.getId(); }
     public LocalDate getOrderDate() { return orderDate; }

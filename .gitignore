@@ -5,6 +5,7 @@
 # Java / Maven
 target/
 *.class
+backend/uploads/
 
 # Environment variables and secrets
 .env
