@@ -1,0 +1,24 @@
+package com.procureflow.purchaseorder;
+
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UUID> {
+    Optional<PurchaseOrder> findByPoNumber(String poNumber);
+    boolean existsByPurchaseRequest_Id(UUID purchaseRequestId);
+
+    @Query("select distinct po from PurchaseOrder po where "
+            + "(:status is null or po.status = :status) and "
+            + "(:vendorId is null or po.vendor.id = :vendorId) and "
+            + "(:requestId is null or po.purchaseRequest.id = :requestId)")
+    Page<PurchaseOrder> search(@Param("status") PurchaseOrderStatus status,
+            @Param("vendorId") UUID vendorId, @Param("requestId") UUID requestId, Pageable pageable);
+
+    @Query(value = "SELECT nextval('purchase_order_number_seq')", nativeQuery = true)
+    long nextPurchaseOrderNumber();
+}
