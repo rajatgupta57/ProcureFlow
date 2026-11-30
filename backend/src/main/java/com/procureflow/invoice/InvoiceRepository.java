@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
+    @Query("select sum(i.invoiceAmount) from Invoice i where i.purchaseOrder.id = :poId")
+    java.math.BigDecimal sumInvoiceAmountsForPo(@Param("poId") UUID poId);
     boolean existsByVendor_IdAndInvoiceNumber(UUID vendorId, String invoiceNumber);
     @Query("select i from Invoice i where (:poId is null or i.purchaseOrder.id = :poId) "
             + "and (:vendorId is null or i.vendor.id = :vendorId) "

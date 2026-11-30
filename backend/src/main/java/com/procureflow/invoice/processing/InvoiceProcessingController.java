@@ -1,0 +1,21 @@
+package com.procureflow.invoice.processing;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid; import jakarta.validation.constraints.NotBlank;
+import java.time.Instant; import java.util.List; import java.util.UUID;
+import org.springframework.http.HttpStatus; import org.springframework.web.bind.annotation.*;
+@RestController @RequestMapping("/api/v1/invoices")
+public class InvoiceProcessingController {
+ private final InvoiceProcessingService service; private final ObjectMapper mapper;
+ public InvoiceProcessingController(InvoiceProcessingService s){service=s;mapper=new ObjectMapper().findAndRegisterModules();}
+ @PostMapping("/{invoiceId}/processing/{financeUserId}") @ResponseStatus(HttpStatus.ACCEPTED)
+ public ExtractionResponse process(@PathVariable UUID invoiceId,@PathVariable UUID financeUserId){return response(service.process(financeUserId,invoiceId));}
+ @GetMapping("/{invoiceId}/extraction") public ExtractionResponse extraction(@PathVariable UUID invoiceId){return response(service.result(invoiceId));}
+ @GetMapping("/{invoiceId}/matching") public List<DiscrepancyResponse> matching(@PathVariable UUID invoiceId){return service.discrepancies(invoiceId).stream().map(DiscrepancyResponse::from).toList();}
+ @GetMapping("/{invoiceId}/discrepancies") public List<DiscrepancyResponse> list(@PathVariable UUID invoiceId){return matching(invoiceId);}
+ @GetMapping("/discrepancies/{id}") public DiscrepancyResponse get(@PathVariable UUID id){return DiscrepancyResponse.from(service.discrepancy(id));}
+ @PatchMapping("/discrepancies/{id}/resolution/{financeUserId}") public DiscrepancyResponse resolve(@PathVariable UUID id,@PathVariable UUID financeUserId,@Valid @RequestBody ResolutionRequest request){return DiscrepancyResponse.from(service.resolve(financeUserId,id,request.status(),request.notes()));}
+ private ExtractionResponse response(InvoiceExtraction e){InvoiceExtractionData data=null;try{if(e.getExtractedJson()!=null)data=mapper.readValue(e.getExtractedJson(),InvoiceExtractionData.class);}catch(Exception ignored){}return new ExtractionResponse(e.getInvoiceId(),e.getStatus(),data,e.getErrorMessage(),e.getAttempts(),e.getStartedAt(),e.getCompletedAt());}
+ public record ExtractionResponse(UUID invoiceId,ExtractionStatus status,InvoiceExtractionData data,String errorMessage,int attempts,Instant startedAt,Instant completedAt){}
+ public record ResolutionRequest(@NotBlank String status,@NotBlank String notes){}
+ public record DiscrepancyResponse(UUID id,UUID invoiceId,String type,String expectedValue,String actualValue,String description,String resolutionStatus,String resolutionNotes,UUID resolvedBy,Instant resolvedAt,Instant createdAt){static DiscrepancyResponse from(InvoiceDiscrepancy d){return new DiscrepancyResponse(d.getId(),d.getInvoiceId(),d.getType(),d.getExpected(),d.getActual(),d.getDescription(),d.getStatus(),d.getNotes(),d.getResolvedBy(),d.getResolvedAt(),d.getCreatedAt());}}
+}

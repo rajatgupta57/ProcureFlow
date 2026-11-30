@@ -91,6 +91,7 @@ public class Invoice {
     public UUID getId() { return id; }
     public String getInvoiceNumber() { return invoiceNumber; }
     public UUID getPurchaseOrderId() { return purchaseOrder.getId(); }
+    public PurchaseOrder getPurchaseOrderForProcessing() { return purchaseOrder; }
     public UUID getVendorId() { return vendor.getId(); }
     public String getVendorName() { return vendor.getCompanyName(); }
     public LocalDate getInvoiceDate() { return invoiceDate; }
