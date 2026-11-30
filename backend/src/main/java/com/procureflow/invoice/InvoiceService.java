@@ -48,6 +48,16 @@ public class InvoiceService {
     public InvoiceResponse register(UUID financeUserId, InvoiceRequest request, MultipartFile file) {
         if (!employees.existsByIdAndRoleAndActiveTrue(financeUserId, EmployeeRole.FINANCE))
             throw new InvoiceRuleException("An active Finance user is required to upload an invoice");
+        return registerForPurchaseOrder(financeUserId, request, file, false);
+    }
+
+    @Transactional
+    public InvoiceResponse registerFromVendorLink(UUID actorId, UUID purchaseOrderId, InvoiceRequest request, MultipartFile file) {
+        return registerForPurchaseOrder(actorId, new InvoiceRequest(request.invoiceNumber(), purchaseOrderId,
+                request.invoiceDate(), request.dueDate(), request.invoiceAmount(), request.taxAmount()), file, true);
+    }
+
+    private InvoiceResponse registerForPurchaseOrder(UUID actorId, InvoiceRequest request, MultipartFile file, boolean vendorUpload) {
         validateFile(file);
         PurchaseOrder po = purchaseOrders.findById(request.purchaseOrderId())
                 .orElseThrow(() -> new PurchaseOrderNotFoundException(request.purchaseOrderId()));
@@ -76,8 +86,12 @@ public class InvoiceService {
                 stored.originalFileName(), stored.sizeBytes());
         try {
             Invoice saved = invoices.saveAndFlush(invoice);
-            audit.record(financeUserId, AuditAction.INVOICE_REGISTERED, "INVOICE", saved.getId(),
-                    java.util.Map.of("purchaseOrderId", po.getId(), "vendorId", vendor.getId(), "invoiceNumber", saved.getInvoiceNumber(), "amount", saved.getInvoiceAmount(), "status", saved.getStatus().name()));
+            var auditDetails = new java.util.HashMap<String, Object>();
+            auditDetails.put("purchaseOrderId", po.getId()); auditDetails.put("vendorId", vendor.getId());
+            auditDetails.put("invoiceNumber", saved.getInvoiceNumber()); auditDetails.put("amount", saved.getInvoiceAmount());
+            auditDetails.put("status", saved.getStatus().name());
+            if (vendorUpload) auditDetails.put("uploadChannel", "VENDOR_LINK");
+            audit.record(actorId, AuditAction.INVOICE_REGISTERED, "INVOICE", saved.getId(), auditDetails);
             return InvoiceResponse.from(saved);
         }
         catch (DataIntegrityViolationException ex) {
