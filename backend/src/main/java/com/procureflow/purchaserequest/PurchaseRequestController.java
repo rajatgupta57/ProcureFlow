@@ -16,6 +16,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.procureflow.auth.AuthPrincipal;
 
 @RestController
 @RequestMapping("/api/v1/employees/{employeeId}/purchase-requests")
@@ -27,33 +30,38 @@ public class PurchaseRequestController {
     }
 
     @PostMapping
-    public ResponseEntity<PurchaseRequestResponse> create(@PathVariable UUID employeeId,
+    @PreAuthorize("hasAnyRole('EMPLOYEE','ADMIN')")
+    public ResponseEntity<PurchaseRequestResponse> create(@PathVariable UUID employeeId, @AuthenticationPrincipal AuthPrincipal actor,
             @Valid @RequestBody PurchaseRequestRequest request) {
-        PurchaseRequestResponse response = purchaseRequestService.create(employeeId, request);
-        return ResponseEntity.created(URI.create("/api/v1/employees/" + employeeId
+        PurchaseRequestResponse response = purchaseRequestService.create(actor.id(), request);
+        return ResponseEntity.created(URI.create("/api/v1/employees/" + actor.id()
                 + "/purchase-requests/" + response.id())).body(response);
     }
 
     @GetMapping
-    public PurchaseRequestPageResponse list(@PathVariable UUID employeeId,
+    @PreAuthorize("hasAnyRole('EMPLOYEE','ADMIN')")
+    public PurchaseRequestPageResponse list(@PathVariable UUID employeeId, @AuthenticationPrincipal AuthPrincipal actor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return purchaseRequestService.list(employeeId, page, size);
+        return purchaseRequestService.list(actor.id(), page, size);
     }
 
     @GetMapping("/{requestId}")
-    public PurchaseRequestResponse getById(@PathVariable UUID employeeId, @PathVariable UUID requestId) {
-        return purchaseRequestService.getById(employeeId, requestId);
+    @PreAuthorize("hasAnyRole('EMPLOYEE','ADMIN')")
+    public PurchaseRequestResponse getById(@PathVariable UUID employeeId, @AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID requestId) {
+        return purchaseRequestService.getById(actor.id(), requestId);
     }
 
     @PutMapping("/{requestId}")
-    public PurchaseRequestResponse update(@PathVariable UUID employeeId, @PathVariable UUID requestId,
+    @PreAuthorize("hasAnyRole('EMPLOYEE','ADMIN')")
+    public PurchaseRequestResponse update(@PathVariable UUID employeeId, @AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID requestId,
             @Valid @RequestBody PurchaseRequestRequest request) {
-        return purchaseRequestService.update(employeeId, requestId, request);
+        return purchaseRequestService.update(actor.id(), requestId, request);
     }
 
     @PatchMapping("/{requestId}/cancel")
-    public PurchaseRequestResponse cancel(@PathVariable UUID employeeId, @PathVariable UUID requestId) {
-        return purchaseRequestService.cancel(employeeId, requestId);
+    @PreAuthorize("hasAnyRole('EMPLOYEE','ADMIN')")
+    public PurchaseRequestResponse cancel(@PathVariable UUID employeeId, @AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID requestId) {
+        return purchaseRequestService.cancel(actor.id(), requestId);
     }
 }

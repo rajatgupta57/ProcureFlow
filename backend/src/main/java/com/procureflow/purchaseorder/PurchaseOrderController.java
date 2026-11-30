@@ -16,6 +16,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.procureflow.auth.AuthPrincipal;
 
 @RestController
 @RequestMapping("/api/v1/purchase-orders")
@@ -24,14 +27,16 @@ public class PurchaseOrderController {
 
     public PurchaseOrderController(PurchaseOrderService service) { this.service = service; }
 
-    @PostMapping("/finance/{financeUserId}")
-    public ResponseEntity<PurchaseOrderResponse> create(@PathVariable UUID financeUserId,
+    @PostMapping
+    @PreAuthorize("hasRole('FINANCE')")
+    public ResponseEntity<PurchaseOrderResponse> create(@AuthenticationPrincipal AuthPrincipal actor,
             @Valid @RequestBody PurchaseOrderRequest request) {
-        PurchaseOrderResponse response = service.create(financeUserId, request);
+        PurchaseOrderResponse response = service.create(actor.id(), request);
         return ResponseEntity.created(URI.create("/api/v1/purchase-orders/" + response.id())).body(response);
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('FINANCE','AUDITOR','ADMIN')")
     public PurchaseOrderPageResponse list(
             @RequestParam(required = false) PurchaseOrderStatus status,
             @RequestParam(required = false) UUID vendorId,
@@ -42,16 +47,19 @@ public class PurchaseOrderController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('FINANCE','AUDITOR','ADMIN')")
     public PurchaseOrderResponse getById(@PathVariable UUID id) { return service.getById(id); }
 
     @GetMapping("/number/{poNumber}")
+    @PreAuthorize("hasAnyRole('FINANCE','AUDITOR','ADMIN')")
     public PurchaseOrderResponse getByNumber(@PathVariable String poNumber) {
         return service.getByNumber(poNumber);
     }
 
-    @PatchMapping("/finance/{financeUserId}/{id}/status")
-    public PurchaseOrderResponse updateStatus(@PathVariable UUID financeUserId, @PathVariable UUID id,
+    @PatchMapping("/{id}/status")
+    @PreAuthorize("hasRole('FINANCE')")
+    public PurchaseOrderResponse updateStatus(@AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID id,
             @Valid @RequestBody PurchaseOrderStatusRequest request) {
-        return service.updateStatus(financeUserId, id, request.status());
+        return service.updateStatus(actor.id(), id, request.status());
     }
 }

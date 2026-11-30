@@ -3,6 +3,8 @@ package com.procureflow.employee;
 import com.procureflow.employee.dto.EmployeeRequest;
 import com.procureflow.employee.dto.EmployeeResponse;
 import com.procureflow.employee.dto.EmployeeUpdateRequest;
+import com.procureflow.employee.dto.UserProvisionRequest;
+import com.procureflow.employee.dto.UserResponse;
 import com.procureflow.employee.exception.DuplicateEmployeeException;
 import com.procureflow.employee.exception.EmployeeNotFoundException;
 import com.procureflow.employee.exception.InvalidManagerException;
@@ -55,6 +57,30 @@ public class EmployeeService {
     }
 
     @Transactional
+    public UserResponse provisionUser(UserProvisionRequest request) {
+        if (request.role() == null) {
+            throw new IllegalArgumentException("role must not be null");
+        }
+        String email = normalizeEmail(request.email());
+        ensureEmailAvailable(email, null);
+        validateManager(request.managerId());
+        Employee user = new Employee(UUID.randomUUID(), request.fullName().trim(), email,
+                passwordEncoder.encode(request.password()), request.role(), request.managerId());
+        return UserResponse.from(persist(user));
+    }
+
+    @Transactional
+    public UserResponse updateRole(UUID id, EmployeeRole role) {
+        if (role == null) {
+            throw new IllegalArgumentException("role must not be null");
+        }
+        Employee user = employeeRepository.findById(id)
+                .orElseThrow(() -> new EmployeeNotFoundException(id));
+        user.changeRole(role);
+        return UserResponse.from(persist(user));
+    }
+
+    @Transactional
     public EmployeeResponse deactivate(UUID id) {
         Employee employee = findEmployee(id);
         employee.deactivate();
@@ -80,8 +106,12 @@ public class EmployeeService {
     }
 
     private EmployeeResponse save(Employee employee) {
+        return EmployeeResponse.from(persist(employee));
+    }
+
+    private Employee persist(Employee employee) {
         try {
-            return EmployeeResponse.from(employeeRepository.saveAndFlush(employee));
+            return employeeRepository.saveAndFlush(employee);
         } catch (DataIntegrityViolationException exception) {
             // Keep database error details private; they may contain bound values.
             throw new DuplicateEmployeeException();

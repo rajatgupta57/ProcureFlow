@@ -14,6 +14,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.procureflow.auth.AuthPrincipal;
 
 @RestController
 @RequestMapping("/api/v1/managers/{managerId}")
@@ -23,30 +26,35 @@ public class ManagerApprovalController {
     public ManagerApprovalController(ManagerApprovalService service) { this.service = service; }
 
     @GetMapping("/approvals")
-    public PurchaseRequestPageResponse pending(@PathVariable UUID managerId,
+    @PreAuthorize("hasRole('MANAGER')")
+    public PurchaseRequestPageResponse pending(@PathVariable UUID managerId, @AuthenticationPrincipal AuthPrincipal actor,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return service.listPending(managerId, page, size);
+        return service.listPending(actor.id(), page, size);
     }
 
     @GetMapping("/approvals/{requestId}")
-    public PurchaseRequestResponse getPending(@PathVariable UUID managerId, @PathVariable UUID requestId) {
-        return service.getPending(managerId, requestId);
+    @PreAuthorize("hasRole('MANAGER')")
+    public PurchaseRequestResponse getPending(@PathVariable UUID managerId, @AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID requestId) {
+        return service.getPending(actor.id(), requestId);
     }
 
     @PostMapping("/approvals/{requestId}/approve")
-    public ApprovalDecisionResponse approve(@PathVariable UUID managerId, @PathVariable UUID requestId) {
-        return service.approve(managerId, requestId);
+    @PreAuthorize("hasRole('MANAGER')")
+    public ApprovalDecisionResponse approve(@PathVariable UUID managerId, @AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID requestId) {
+        return service.approve(actor.id(), requestId);
     }
 
     @PostMapping("/approvals/{requestId}/reject")
-    public ApprovalDecisionResponse reject(@PathVariable UUID managerId, @PathVariable UUID requestId,
+    @PreAuthorize("hasRole('MANAGER')")
+    public ApprovalDecisionResponse reject(@PathVariable UUID managerId, @AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID requestId,
             @Valid @RequestBody ApprovalDecisionRequest request) {
-        return service.reject(managerId, requestId, request.reason());
+        return service.reject(actor.id(), requestId, request.reason());
     }
 
     @GetMapping("/approval-history")
-    public ApprovalDecisionPageResponse history(@PathVariable UUID managerId,
+    @PreAuthorize("hasRole('MANAGER')")
+    public ApprovalDecisionPageResponse history(@PathVariable UUID managerId, @AuthenticationPrincipal AuthPrincipal actor,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return service.history(managerId, page, size);
+        return service.history(actor.id(), page, size);
     }
 }

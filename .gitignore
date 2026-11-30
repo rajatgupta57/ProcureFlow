@@ -11,6 +11,15 @@ backend/uploads/
 .env
 .env.*
 !.env.example
+.secrets/
+secrets/
+*.secret
+*.secrets
+*.credentials
+*.p12
+*.pfx
+*.jks
+*.keystore
 
 # Logs
 *.log

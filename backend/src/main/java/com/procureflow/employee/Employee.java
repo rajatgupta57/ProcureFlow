@@ -38,11 +38,15 @@ public class Employee {
     protected Employee() { }
 
     public Employee(UUID id, String fullName, String email, String passwordHash, UUID managerId) {
+        this(id, fullName, email, passwordHash, EmployeeRole.EMPLOYEE, managerId);
+    }
+
+    public Employee(UUID id, String fullName, String email, String passwordHash, EmployeeRole role, UUID managerId) {
         this.id = id;
         this.fullName = fullName;
         this.email = email;
         this.passwordHash = passwordHash;
-        this.role = EmployeeRole.EMPLOYEE;
+        this.role = role == null ? EmployeeRole.EMPLOYEE : role;
         this.managerId = managerId;
     }
 
@@ -50,6 +54,11 @@ public class Employee {
         this.fullName = fullName;
         this.email = email;
         this.managerId = managerId;
+    }
+
+    public void changeRole(EmployeeRole role) {
+        if (role == null) throw new IllegalArgumentException("role must not be null");
+        this.role = role;
     }
 
     public void deactivate() { this.active = false; }
@@ -67,6 +76,7 @@ public class Employee {
     public UUID getId() { return id; }
     public String getFullName() { return fullName; }
     public String getEmail() { return email; }
+    public String getPasswordHash() { return passwordHash; }
     public EmployeeRole getRole() { return role; }
     public UUID getManagerId() { return managerId; }
     public boolean isActive() { return active; }

@@ -11,7 +11,9 @@ import static org.mockito.Mockito.when;
 
 import com.procureflow.employee.dto.EmployeeRequest;
 import com.procureflow.employee.dto.EmployeeUpdateRequest;
+import com.procureflow.employee.dto.UserProvisionRequest;
 import com.procureflow.employee.exception.DuplicateEmployeeException;
+import com.procureflow.employee.exception.EmployeeNotFoundException;
 import com.procureflow.employee.exception.InvalidManagerException;
 import java.util.Optional;
 import java.util.UUID;
@@ -116,6 +118,59 @@ class EmployeeServiceTest {
         assertFalse(response.active());
         verify(employeeRepository).save(employee);
         verify(employeeRepository, never()).delete(any());
+    }
+
+    @Test
+    void provisionUserStoresEncodedPasswordAndRequestedRole() {
+        when(employeeRepository.existsByEmailIgnoreCase("finance@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("strong-password")).thenReturn("bcrypt-hash");
+        when(employeeRepository.saveAndFlush(any(Employee.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = employeeService.provisionUser(new UserProvisionRequest(
+                " Finance Lead ", "Finance@Example.com", "strong-password", EmployeeRole.FINANCE, null));
+
+        ArgumentCaptor<Employee> captor = ArgumentCaptor.forClass(Employee.class);
+        verify(employeeRepository).saveAndFlush(captor.capture());
+        assertEquals("Finance Lead", response.fullName());
+        assertEquals("finance@example.com", response.email());
+        assertEquals(EmployeeRole.FINANCE, response.role());
+        assertEquals(EmployeeRole.FINANCE, captor.getValue().getRole());
+        assertEquals("bcrypt-hash", readPasswordHash(captor.getValue()));
+        assertFalse(response.toString().contains("bcrypt-hash"));
+    }
+
+    @Test
+    void provisionUserRejectsDuplicateEmailAndInvalidManager() {
+        when(employeeRepository.existsByEmailIgnoreCase("dup@example.com")).thenReturn(true);
+        assertThrows(DuplicateEmployeeException.class, () -> employeeService.provisionUser(
+                new UserProvisionRequest("Dup", "dup@example.com", "strong-password", EmployeeRole.AUDITOR, null)));
+        verify(passwordEncoder, never()).encode(any());
+
+        UUID badManager = UUID.randomUUID();
+        when(employeeRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
+        when(employeeRepository.existsByIdAndRoleAndActiveTrue(badManager, EmployeeRole.MANAGER)).thenReturn(false);
+        assertThrows(InvalidManagerException.class, () -> employeeService.provisionUser(
+                new UserProvisionRequest("New", "new@example.com", "strong-password", EmployeeRole.EMPLOYEE, badManager)));
+        verify(passwordEncoder, never()).encode(any());
+    }
+
+    @Test
+    void updateRoleChangesRoleForAnyExistingUserAndRejectsMissingUser() {
+        UUID id = UUID.randomUUID();
+        Employee user = new Employee(id, "Fin", "fin@example.com", "hash", EmployeeRole.FINANCE, null);
+        when(employeeRepository.findById(id)).thenReturn(Optional.of(user));
+        when(employeeRepository.saveAndFlush(user)).thenReturn(user);
+
+        var response = employeeService.updateRole(id, EmployeeRole.AUDITOR);
+
+        assertEquals(EmployeeRole.AUDITOR, response.role());
+        assertEquals(EmployeeRole.AUDITOR, user.getRole());
+
+        UUID missingId = UUID.randomUUID();
+        when(employeeRepository.findById(missingId)).thenReturn(Optional.empty());
+        assertThrows(EmployeeNotFoundException.class,
+                () -> employeeService.updateRole(missingId, EmployeeRole.ADMIN));
     }
 
     private String readPasswordHash(Employee employee) {

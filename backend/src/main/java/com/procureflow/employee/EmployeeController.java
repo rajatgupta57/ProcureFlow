@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 @RestController
 @RequestMapping("/api/v1/employees")
@@ -25,22 +26,25 @@ public class EmployeeController {
     public EmployeeController(EmployeeService employeeService) { this.employeeService = employeeService; }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<EmployeeResponse> create(@Valid @RequestBody EmployeeRequest request) {
         EmployeeResponse response = employeeService.create(request);
         return ResponseEntity.created(URI.create("/api/v1/employees/" + response.id())).body(response);
     }
 
-    @GetMapping
+    @GetMapping @PreAuthorize("hasRole('ADMIN')")
     public List<EmployeeResponse> listActive() { return employeeService.listActive(); }
 
-    @GetMapping("/{id}")
+    @GetMapping("/{id}") @PreAuthorize("hasRole('ADMIN')")
     public EmployeeResponse getById(@PathVariable UUID id) { return employeeService.getById(id); }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public EmployeeResponse update(@PathVariable UUID id, @Valid @RequestBody EmployeeUpdateRequest request) {
         return employeeService.update(id, request);
     }
 
     @PatchMapping("/{id}/deactivate")
+    @PreAuthorize("hasRole('ADMIN')")
     public EmployeeResponse deactivate(@PathVariable UUID id) { return employeeService.deactivate(id); }
 }

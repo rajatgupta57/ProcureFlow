@@ -37,7 +37,10 @@ public class AuditService {
     @Transactional(readOnly=true)
     public AuditEventPageResponse search(UUID requester, UUID actor, String action, String entityType,
             UUID entityId, Instant from, Instant to, int page, int size) {
-        if (!employees.existsByIdAndRoleAndActiveTrue(requester, EmployeeRole.AUDITOR)) throw new AuditAccessException();
+        if (!employees.existsByIdAndRoleAndActiveTrue(requester, EmployeeRole.AUDITOR)
+                && !employees.existsByIdAndRoleAndActiveTrue(requester, EmployeeRole.ADMIN)) {
+            throw new AuditAccessException();
+        }
         if(page<0||size<1||size>100) throw new AuditQueryException("Page must be >= 0 and size must be between 1 and 100");
         if(from!=null&&to!=null&&!from.isBefore(to)) throw new AuditQueryException("from must be before to");
         String normalizedAction=blankToNull(action); String normalizedType=blankToNull(entityType);

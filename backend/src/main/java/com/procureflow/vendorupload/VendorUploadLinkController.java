@@ -17,6 +17,9 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.procureflow.auth.AuthPrincipal;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -24,21 +27,21 @@ public class VendorUploadLinkController {
     private final VendorUploadLinkService service;
     public VendorUploadLinkController(VendorUploadLinkService service) { this.service = service; }
 
-    @PostMapping("/purchase-orders/finance/{financeUserId}/{poId}/vendor-upload-link")
-    public VendorUploadLinkResponse generate(@PathVariable UUID financeUserId, @PathVariable UUID poId) {
-        return service.generate(financeUserId, poId, false);
+    @PostMapping("/purchase-orders/{poId}/vendor-upload-link") @PreAuthorize("hasRole('FINANCE')")
+    public VendorUploadLinkResponse generate(@AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID poId) {
+        return service.generate(actor.id(), poId, false);
     }
-    @PostMapping("/purchase-orders/finance/{financeUserId}/{poId}/vendor-upload-link/regenerate")
-    public VendorUploadLinkResponse regenerate(@PathVariable UUID financeUserId, @PathVariable UUID poId) {
-        return service.generate(financeUserId, poId, true);
+    @PostMapping("/purchase-orders/{poId}/vendor-upload-link/regenerate") @PreAuthorize("hasRole('FINANCE')")
+    public VendorUploadLinkResponse regenerate(@AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID poId) {
+        return service.generate(actor.id(), poId, true);
     }
-    @GetMapping("/purchase-orders/finance/{financeUserId}/{poId}/vendor-upload-link")
-    public VendorUploadLinkStatus status(@PathVariable UUID financeUserId, @PathVariable UUID poId) {
-        return service.status(financeUserId, poId);
+    @GetMapping("/purchase-orders/{poId}/vendor-upload-link") @PreAuthorize("hasAnyRole('FINANCE','AUDITOR','ADMIN')")
+    public VendorUploadLinkStatus status(@AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID poId) {
+        return service.status(actor.id(), poId);
     }
-    @PostMapping("/purchase-orders/finance/{financeUserId}/{poId}/vendor-upload-link/revoke")
-    public VendorUploadLinkStatus revoke(@PathVariable UUID financeUserId, @PathVariable UUID poId) {
-        return service.revoke(financeUserId, poId);
+    @PostMapping("/purchase-orders/{poId}/vendor-upload-link/revoke") @PreAuthorize("hasRole('FINANCE')")
+    public VendorUploadLinkStatus revoke(@AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID poId) {
+        return service.revoke(actor.id(), poId);
     }
     @GetMapping("/vendor-upload/{token}")
     public VendorUploadLinkStatus validate(@PathVariable String token) { return service.validate(token); }
