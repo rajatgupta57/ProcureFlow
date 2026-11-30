@@ -3,6 +3,8 @@ package com.procureflow.invoice.processing;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
+import com.procureflow.audit.AuditAction;
+import com.procureflow.audit.AuditService;
 import com.procureflow.invoice.*;
 import com.procureflow.invoice.exception.InvoiceNotFoundException;
 import com.procureflow.invoice.exception.InvoiceRuleException;
@@ -20,7 +22,8 @@ public class InvoiceProcessingService {
  private final InvoiceRepository invoices; private final InvoiceExtractionRepository extractions;
  private final InvoiceDiscrepancyRepository discrepancies; private final EmployeeRepository employees;
  private final FileStorageService storage; private final GeminiInvoiceExtractor gemini; private final ObjectMapper mapper;
- public InvoiceProcessingService(InvoiceRepository i,InvoiceExtractionRepository e,InvoiceDiscrepancyRepository d,EmployeeRepository u,FileStorageService s,GeminiInvoiceExtractor g){invoices=i;extractions=e;discrepancies=d;employees=u;storage=s;gemini=g;mapper=new ObjectMapper().findAndRegisterModules();}
+ private final AuditService audit;
+ public InvoiceProcessingService(InvoiceRepository i,InvoiceExtractionRepository e,InvoiceDiscrepancyRepository d,EmployeeRepository u,FileStorageService s,GeminiInvoiceExtractor g, AuditService audit){invoices=i;extractions=e;discrepancies=d;employees=u;storage=s;gemini=g;this.audit=audit;mapper=new ObjectMapper().findAndRegisterModules();}
  @Transactional public InvoiceExtraction process(UUID userId,UUID invoiceId){finance(userId); Invoice invoice=invoices.findById(invoiceId).orElseThrow(()->new InvoiceNotFoundException(invoiceId));
   InvoiceExtraction state=extractions.findByInvoiceId(invoiceId).orElseGet(()->extractions.save(new InvoiceExtraction(invoiceId)));
   if(state.getStatus()==ExtractionStatus.PROCESSING)throw new InvoiceRuleException("Invoice is already being processed");
@@ -28,7 +31,7 @@ public class InvoiceProcessingService {
   state.start(); extractions.saveAndFlush(state);
   try { Resource file=storage.load(invoice.getFileReference()); byte[] pdf; try(var in=file.getInputStream()){pdf=in.readAllBytes();}
    InvoiceExtractionData data=gemini.extract(pdf); List<InvoiceDiscrepancy> found=match(invoice,data);
-   discrepancies.saveAll(found); state.complete(mapper.writeValueAsString(data),data.totalAmount(),!found.isEmpty()); return extractions.save(state);
+   discrepancies.saveAll(found); state.complete(mapper.writeValueAsString(data),data.totalAmount(),!found.isEmpty()); InvoiceExtraction completed=extractions.save(state); audit.record(userId,AuditAction.INVOICE_PROCESSED,"INVOICE",invoiceId,Map.of("discrepancyCount",found.size(),"outcome",found.isEmpty()?"NO_DISCREPANCIES":"DISCREPANCIES_FOUND")); return completed;
   } catch(Exception ex){state.fail("Invoice extraction or processing failed"); extractions.save(state); throw new InvoiceRuleException("Invoice processing failed; retry is available",ex); }
  }
  private List<InvoiceDiscrepancy> match(Invoice invoice,InvoiceExtractionData d){List<InvoiceDiscrepancy> out=new ArrayList<>(); PurchaseOrder po=invoices.findById(invoice.getId()).orElseThrow().getPurchaseOrderForProcessing();
@@ -47,6 +50,6 @@ public class InvoiceProcessingService {
  public InvoiceExtraction result(UUID invoiceId){return extractions.findByInvoiceId(invoiceId).orElseThrow(()->new InvoiceNotFoundException(invoiceId));}
  public List<InvoiceDiscrepancy> discrepancies(UUID invoiceId){return discrepancies.findByInvoiceIdOrderByCreatedAt(invoiceId);}
  public InvoiceDiscrepancy discrepancy(UUID id){return discrepancies.findById(id).orElseThrow(()->new InvoiceRuleException("Discrepancy not found"));}
- @Transactional public InvoiceDiscrepancy resolve(UUID user,UUID id,String status,String notes){finance(user);if(notes==null||notes.isBlank())throw new InvoiceRuleException("Resolution notes are required");if(!status.equals("RESOLVED")&&!status.equals("DISMISSED"))throw new InvoiceRuleException("Status must be RESOLVED or DISMISSED");var d=discrepancy(id);d.resolve(status,notes.trim(),user);return discrepancies.save(d);}
+ @Transactional public InvoiceDiscrepancy resolve(UUID user,UUID id,String status,String notes){finance(user);if(notes==null||notes.isBlank())throw new InvoiceRuleException("Resolution notes are required");if(!status.equals("RESOLVED")&&!status.equals("DISMISSED"))throw new InvoiceRuleException("Status must be RESOLVED or DISMISSED");var d=discrepancy(id);d.resolve(status,notes.trim(),user);var saved=discrepancies.save(d);audit.record(user,AuditAction.DISCREPANCY_RESOLVED,"INVOICE",saved.getInvoiceId(),Map.of("discrepancyId",id,"status",status,"justification",notes.trim()));return saved;}
  private void finance(UUID id){if(!employees.existsByIdAndRoleAndActiveTrue(id,EmployeeRole.FINANCE))throw new InvoiceRuleException("An active Finance user is required");}
 }

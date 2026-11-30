@@ -42,6 +42,8 @@ class PaymentPersistenceTest {
         assertEquals(InvoicePaymentStatus.PARTIALLY_PAID,summary.paymentStatus());
         assertEquals(2,service.history(invoice).size());
         assertEquals(PaymentStatus.REVERSED,service.get(first).status());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM audit_events WHERE actor_id = ? AND entity_id = ?",
+                Long.class, finance, first));
     }
 
     private PaymentRequest request(String reference,String amount){return new PaymentRequest(reference,LocalDate.now(),new BigDecimal(amount),PaymentMethod.UPI,null);}

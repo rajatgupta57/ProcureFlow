@@ -1,6 +1,8 @@
 package com.procureflow.payment;
 
 import com.procureflow.employee.*;
+import com.procureflow.audit.AuditAction;
+import com.procureflow.audit.AuditService;
 import com.procureflow.invoice.*;
 import com.procureflow.invoice.exception.InvoiceNotFoundException;
 import com.procureflow.payment.dto.*;
@@ -21,8 +23,9 @@ public class PaymentService {
     private final PaymentRepository payments;
     private final InvoiceRepository invoices;
     private final EmployeeRepository employees;
-    public PaymentService(PaymentRepository payments, InvoiceRepository invoices, EmployeeRepository employees) {
-        this.payments=payments; this.invoices=invoices; this.employees=employees;
+    private final AuditService audit;
+    public PaymentService(PaymentRepository payments, InvoiceRepository invoices, EmployeeRepository employees, AuditService audit) {
+        this.payments=payments; this.invoices=invoices; this.employees=employees; this.audit=audit;
     }
 
     @Transactional
@@ -40,11 +43,12 @@ public class PaymentService {
         if(reference.isBlank()) throw new PaymentRuleException("Transaction reference is required");
         Payment payment=new Payment(UUID.randomUUID(),invoice,reference,request.paymentDate(),amount,
                 request.paymentMethod(),blankToNull(request.notes()),finance);
-        try {
-            payment=payments.saveAndFlush(payment);
-            refreshInvoiceStatus(invoice, paid.add(amount));
-            return PaymentResponse.from(payment);
-        } catch(DataIntegrityViolationException ex) { throw new PaymentRuleException("Transaction reference already exists",ex); }
+        try { payment=payments.saveAndFlush(payment); }
+        catch(DataIntegrityViolationException ex) { throw new PaymentRuleException("Transaction reference already exists",ex); }
+        refreshInvoiceStatus(invoice, paid.add(amount));
+        audit.record(financeId, AuditAction.PAYMENT_RECORDED, "PAYMENT", payment.getId(),
+                java.util.Map.of("invoiceId", invoiceId, "amount", amount, "paymentDate", payment.getPaymentDate().toString(), "method", payment.getPaymentMethod().name(), "status", payment.getStatus().name()));
+        return PaymentResponse.from(payment);
     }
 
     @Transactional
@@ -53,10 +57,13 @@ public class PaymentService {
         Payment payment=payments.findByIdForUpdate(paymentId).orElseThrow(()->new PaymentNotFoundException(paymentId));
         UUID invoiceId=payment.getInvoiceId();
         Invoice invoice=invoices.findByIdForUpdate(invoiceId).orElseThrow(()->new InvoiceNotFoundException(invoiceId));
+        PaymentStatus previous = payment.getStatus();
         try { payment.changeStatus(next,reason.trim(),finance); }
         catch(IllegalStateException ex){throw new PaymentRuleException(ex.getMessage());}
         Payment saved=payments.saveAndFlush(payment);
         refreshInvoiceStatus(invoice,payments.totalRecorded(invoiceId));
+        audit.record(financeId, AuditAction.PAYMENT_STATUS_CHANGED, "PAYMENT", paymentId,
+                java.util.Map.of("previousStatus", previous.name(), "newStatus", saved.getStatus().name(), "reason", reason.trim(), "invoiceId", invoiceId));
         return PaymentResponse.from(saved);
     }
 

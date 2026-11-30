@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.procureflow.employee.Employee;
+import com.procureflow.audit.AuditService;
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
 import com.procureflow.managerapproval.exception.ApprovalAccessException;
@@ -33,6 +34,7 @@ class ManagerApprovalServiceTest {
     @Mock private PurchaseRequestRepository requestRepository;
     @Mock private ApprovalDecisionRepository decisionRepository;
     @Mock private EmployeeRepository employeeRepository;
+    @Mock private AuditService audit;
     @InjectMocks private ManagerApprovalService service;
     private UUID managerId;
     private Employee manager;

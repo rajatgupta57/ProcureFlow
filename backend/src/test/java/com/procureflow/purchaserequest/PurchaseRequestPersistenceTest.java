@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.procureflow.employee.Employee;
 import com.procureflow.employee.EmployeeRepository;
+import com.procureflow.audit.AuditEventRepository;
 import com.procureflow.purchaserequest.dto.PurchaseRequestItemRequest;
 import com.procureflow.purchaserequest.dto.PurchaseRequestRequest;
 import com.procureflow.vendor.Vendor;
@@ -26,6 +27,7 @@ class PurchaseRequestPersistenceTest {
     @Autowired private EmployeeRepository employeeRepository;
     @Autowired private VendorRepository vendorRepository;
     @Autowired private PurchaseRequestRepository purchaseRequestRepository;
+    @Autowired private AuditEventRepository auditEvents;
     @Autowired private PurchaseRequestService purchaseRequestService;
 
     @Test
@@ -54,5 +56,8 @@ class PurchaseRequestPersistenceTest {
         assertEquals(new BigDecimal("351.00"), persisted.getEstimatedAmount());
         assertEquals(2, persisted.getItems().size());
         assertEquals(PurchaseRequestStatus.PENDING_APPROVAL, persisted.getStatus());
+        var event = auditEvents.findAll().stream().filter(e -> e.getEntityId().equals(response.id())
+                && e.getAction().equals("PURCHASE_REQUEST_CREATED")).findFirst().orElseThrow();
+        assertEquals(employeeId, event.getActorId());
     }
 }

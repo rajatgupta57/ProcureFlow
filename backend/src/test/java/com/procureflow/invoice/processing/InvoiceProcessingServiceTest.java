@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.procureflow.employee.EmployeeRepository;
+import com.procureflow.audit.AuditService;
 import com.procureflow.employee.EmployeeRole;
 import com.procureflow.invoice.FileStorageService;
 import com.procureflow.invoice.Invoice;
@@ -41,7 +42,7 @@ class InvoiceProcessingServiceTest {
         invoices = mock(InvoiceRepository.class); extractions = mock(InvoiceExtractionRepository.class);
         discrepancies = mock(InvoiceDiscrepancyRepository.class); employees = mock(EmployeeRepository.class);
         storage = mock(FileStorageService.class); gemini = mock(GeminiInvoiceExtractor.class);
-        service = new InvoiceProcessingService(invoices, extractions, discrepancies, employees, storage, gemini);
+        service = new InvoiceProcessingService(invoices, extractions, discrepancies, employees, storage, gemini, mock(AuditService.class));
         invoice = mock(Invoice.class); po = mock(PurchaseOrder.class); vendor = mock(Vendor.class);
         when(employees.existsByIdAndRoleAndActiveTrue(financeId, EmployeeRole.FINANCE)).thenReturn(true);
         when(invoices.findById(invoiceId)).thenReturn(Optional.of(invoice));

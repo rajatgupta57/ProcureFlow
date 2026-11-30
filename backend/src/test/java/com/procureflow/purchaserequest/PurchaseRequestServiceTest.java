@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.procureflow.employee.Employee;
+import com.procureflow.audit.AuditService;
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
 import com.procureflow.purchaserequest.dto.PurchaseRequestItemRequest;
@@ -36,6 +37,7 @@ class PurchaseRequestServiceTest {
     @Mock private PurchaseRequestRepository purchaseRequestRepository;
     @Mock private EmployeeRepository employeeRepository;
     @Mock private VendorRepository vendorRepository;
+    @Mock private AuditService audit;
     @InjectMocks private PurchaseRequestService purchaseRequestService;
 
     private UUID employeeId;

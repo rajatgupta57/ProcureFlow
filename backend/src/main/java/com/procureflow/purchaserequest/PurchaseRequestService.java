@@ -1,6 +1,8 @@
 package com.procureflow.purchaserequest;
 
 import com.procureflow.employee.Employee;
+import com.procureflow.audit.AuditAction;
+import com.procureflow.audit.AuditService;
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
 import com.procureflow.employee.exception.EmployeeNotFoundException;
@@ -33,12 +35,14 @@ public class PurchaseRequestService {
     private final PurchaseRequestRepository purchaseRequestRepository;
     private final EmployeeRepository employeeRepository;
     private final VendorRepository vendorRepository;
+    private final AuditService audit;
 
     public PurchaseRequestService(PurchaseRequestRepository purchaseRequestRepository,
-            EmployeeRepository employeeRepository, VendorRepository vendorRepository) {
+            EmployeeRepository employeeRepository, VendorRepository vendorRepository, AuditService audit) {
         this.purchaseRequestRepository = purchaseRequestRepository;
         this.employeeRepository = employeeRepository;
         this.vendorRepository = vendorRepository;
+        this.audit = audit;
     }
 
     @Transactional
@@ -52,7 +56,10 @@ public class PurchaseRequestService {
 
         PurchaseRequest purchaseRequest = new PurchaseRequest(UUID.randomUUID(), requestNumber, employee, manager,
                 vendor, request.title(), request.description(), request.requiredDate(), itemData);
-        return PurchaseRequestResponse.from(purchaseRequestRepository.saveAndFlush(purchaseRequest));
+        PurchaseRequest saved = purchaseRequestRepository.saveAndFlush(purchaseRequest);
+        audit.record(employeeId, AuditAction.PURCHASE_REQUEST_CREATED, "PURCHASE_REQUEST", saved.getId(),
+                java.util.Map.of("status", saved.getStatus().name(), "requestNumber", saved.getRequestNumber(), "vendorId", vendor.getId(), "itemCount", itemData.size()));
+        return PurchaseRequestResponse.from(saved);
     }
 
     public PurchaseRequestPageResponse list(UUID employeeId, int page, int size) {
@@ -79,12 +86,16 @@ public class PurchaseRequestService {
         findActiveEmployee(employeeId);
         PurchaseRequest purchaseRequest = findOwnedRequest(employeeId, requestId);
         ensurePending(purchaseRequest, "updated");
+        var before = java.util.Map.of("status", purchaseRequest.getStatus().name(), "vendorId", purchaseRequest.getVendorId(), "title", purchaseRequest.getTitle());
         Vendor vendor = findActiveVendor(request.vendorId());
         var itemData = toItemData(request);
         purchaseRequest.updateDetails(request.title(), request.description(), request.requiredDate(),
                 itemData);
         purchaseRequest.updateVendor(vendor);
-        return PurchaseRequestResponse.from(purchaseRequestRepository.saveAndFlush(purchaseRequest));
+        PurchaseRequest saved = purchaseRequestRepository.saveAndFlush(purchaseRequest);
+        audit.record(employeeId, AuditAction.PURCHASE_REQUEST_UPDATED, "PURCHASE_REQUEST", requestId,
+                java.util.Map.of("previous", before, "new", java.util.Map.of("status", saved.getStatus().name(), "vendorId", vendor.getId(), "title", saved.getTitle())));
+        return PurchaseRequestResponse.from(saved);
     }
 
     @Transactional
@@ -92,8 +103,12 @@ public class PurchaseRequestService {
         findActiveEmployee(employeeId);
         PurchaseRequest purchaseRequest = findOwnedRequest(employeeId, requestId);
         ensurePending(purchaseRequest, "cancelled");
+        PurchaseRequestStatus previous = purchaseRequest.getStatus();
         purchaseRequest.cancel();
-        return PurchaseRequestResponse.from(purchaseRequestRepository.saveAndFlush(purchaseRequest));
+        PurchaseRequest saved = purchaseRequestRepository.saveAndFlush(purchaseRequest);
+        audit.record(employeeId, AuditAction.PURCHASE_REQUEST_CANCELLED, "PURCHASE_REQUEST", requestId,
+                java.util.Map.of("previousStatus", previous.name(), "newStatus", saved.getStatus().name()));
+        return PurchaseRequestResponse.from(saved);
     }
 
     private Employee findActiveEmployee(UUID id) {

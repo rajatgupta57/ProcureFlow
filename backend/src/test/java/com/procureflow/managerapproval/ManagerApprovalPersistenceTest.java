@@ -2,9 +2,11 @@ package com.procureflow.managerapproval;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.procureflow.employee.Employee;
 import com.procureflow.employee.EmployeeRepository;
+import com.procureflow.audit.AuditEventRepository;
 import com.procureflow.purchaserequest.PurchaseRequestRepository;
 import com.procureflow.purchaserequest.PurchaseRequestStatus;
 import com.procureflow.vendor.Vendor;
@@ -27,6 +29,7 @@ class ManagerApprovalPersistenceTest {
     @Autowired private VendorRepository vendorRepository;
     @Autowired private PurchaseRequestRepository requestRepository;
     @Autowired private ApprovalDecisionRepository decisionRepository;
+    @Autowired private AuditEventRepository auditEvents;
     @Autowired private ManagerApprovalService service;
 
     @Test
@@ -66,5 +69,9 @@ class ManagerApprovalPersistenceTest {
         assertEquals(managerId, approval.managerId());
         assertEquals(PurchaseRequestStatus.APPROVED,
                 requestRepository.findById(pendingRequest.getId()).orElseThrow().getStatus());
+        assertTrue(auditEvents.findAll().stream().anyMatch(e -> e.getActorId().equals(managerId)
+                && e.getEntityId().equals(request.getId()) && e.getAction().equals("PURCHASE_REQUEST_REJECTED")));
+        assertTrue(auditEvents.findAll().stream().anyMatch(e -> e.getActorId().equals(managerId)
+                && e.getEntityId().equals(pendingRequest.getId()) && e.getAction().equals("PURCHASE_REQUEST_APPROVED")));
     }
 }

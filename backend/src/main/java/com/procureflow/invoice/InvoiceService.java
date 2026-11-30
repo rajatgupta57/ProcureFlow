@@ -2,6 +2,8 @@ package com.procureflow.invoice;
 
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
+import com.procureflow.audit.AuditAction;
+import com.procureflow.audit.AuditService;
 import com.procureflow.invoice.dto.InvoicePageResponse;
 import com.procureflow.invoice.dto.InvoiceRequest;
 import com.procureflow.invoice.dto.InvoiceResponse;
@@ -34,11 +36,12 @@ public class InvoiceService {
     private final PurchaseOrderRepository purchaseOrders;
     private final EmployeeRepository employees;
     private final FileStorageService storage;
+    private final AuditService audit;
 
     public InvoiceService(InvoiceRepository invoices, PurchaseOrderRepository purchaseOrders,
-            EmployeeRepository employees, FileStorageService storage) {
+            EmployeeRepository employees, FileStorageService storage, AuditService audit) {
         this.invoices = invoices; this.purchaseOrders = purchaseOrders;
-        this.employees = employees; this.storage = storage;
+        this.employees = employees; this.storage = storage; this.audit = audit;
     }
 
     @Transactional
@@ -71,7 +74,12 @@ public class InvoiceService {
         Invoice invoice = new Invoice(UUID.randomUUID(), request.invoiceNumber().trim(), po, vendor,
                 request.invoiceDate(), request.dueDate(), amount, tax, stored.reference(),
                 stored.originalFileName(), stored.sizeBytes());
-        try { return InvoiceResponse.from(invoices.saveAndFlush(invoice)); }
+        try {
+            Invoice saved = invoices.saveAndFlush(invoice);
+            audit.record(financeUserId, AuditAction.INVOICE_REGISTERED, "INVOICE", saved.getId(),
+                    java.util.Map.of("purchaseOrderId", po.getId(), "vendorId", vendor.getId(), "invoiceNumber", saved.getInvoiceNumber(), "amount", saved.getInvoiceAmount(), "status", saved.getStatus().name()));
+            return InvoiceResponse.from(saved);
+        }
         catch (DataIntegrityViolationException ex) {
             try { storage.delete(stored.reference()); } catch (IOException ignored) { }
             throw new InvoiceRuleException("Invoice number already exists for this vendor", ex);
@@ -96,9 +104,13 @@ public class InvoiceService {
         if (!employees.existsByIdAndRoleAndActiveTrue(financeUserId, EmployeeRole.FINANCE))
             throw new InvoiceRuleException("An active Finance user is required to update invoice status");
         Invoice invoice = requireInvoice(invoiceId);
+        InvoiceStatus previous = invoice.getStatus();
         try { invoice.transitionTo(status); }
         catch (IllegalStateException ex) { throw new InvoiceRuleException(ex.getMessage()); }
-        return InvoiceResponse.from(invoices.saveAndFlush(invoice));
+        Invoice saved = invoices.saveAndFlush(invoice);
+        audit.record(financeUserId, AuditAction.INVOICE_STATUS_CHANGED, "INVOICE", invoiceId,
+                java.util.Map.of("previousStatus", previous.name(), "newStatus", saved.getStatus().name()));
+        return InvoiceResponse.from(saved);
     }
 
     public DownloadedInvoice download(UUID id) {

@@ -1,6 +1,8 @@
 package com.procureflow.purchaseorder;
 
 import com.procureflow.employee.Employee;
+import com.procureflow.audit.AuditAction;
+import com.procureflow.audit.AuditService;
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
 import com.procureflow.employee.exception.EmployeeNotFoundException;
@@ -46,14 +48,16 @@ public class PurchaseOrderService {
     private final PurchaseRequestRepository purchaseRequestRepository;
     private final VendorRepository vendorRepository;
     private final EmployeeRepository employeeRepository;
+    private final AuditService audit;
 
     public PurchaseOrderService(PurchaseOrderRepository purchaseOrderRepository,
             PurchaseRequestRepository purchaseRequestRepository, VendorRepository vendorRepository,
-            EmployeeRepository employeeRepository) {
+            EmployeeRepository employeeRepository, AuditService audit) {
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.purchaseRequestRepository = purchaseRequestRepository;
         this.vendorRepository = vendorRepository;
         this.employeeRepository = employeeRepository;
+        this.audit = audit;
     }
 
     @Transactional
@@ -86,7 +90,10 @@ public class PurchaseOrderService {
         String poNumber = "PO-%d-%06d".formatted(Year.now(ZoneOffset.UTC).getValue(), sequence);
         PurchaseOrder order = new PurchaseOrder(UUID.randomUUID(), poNumber, purchaseRequest, vendor,
                 creator, request.orderDate(), items, subtotal, taxAmount, total);
-        return PurchaseOrderResponse.from(purchaseOrderRepository.saveAndFlush(order));
+        PurchaseOrder saved = purchaseOrderRepository.saveAndFlush(order);
+        audit.record(financeUserId, AuditAction.PURCHASE_ORDER_CREATED, "PURCHASE_ORDER", saved.getId(),
+                java.util.Map.of("poNumber", saved.getPoNumber(), "purchaseRequestId", purchaseRequest.getId(), "vendorId", vendor.getId(), "status", saved.getStatus().name(), "totalAmount", saved.getTotalAmount()));
+        return PurchaseOrderResponse.from(saved);
     }
 
     public PurchaseOrderResponse getById(UUID id) {
@@ -115,12 +122,16 @@ public class PurchaseOrderService {
         requireFinance(financeUserId);
         PurchaseOrder order = purchaseOrderRepository.findById(orderId)
                 .orElseThrow(() -> new PurchaseOrderNotFoundException(orderId));
+        PurchaseOrderStatus previous = order.getStatus();
         try {
             order.transitionTo(nextStatus);
         } catch (IllegalStateException exception) {
             throw new PurchaseOrderStateException(exception.getMessage());
         }
-        return PurchaseOrderResponse.from(purchaseOrderRepository.saveAndFlush(order));
+        PurchaseOrder saved = purchaseOrderRepository.saveAndFlush(order);
+        audit.record(financeUserId, AuditAction.PURCHASE_ORDER_STATUS_CHANGED, "PURCHASE_ORDER", orderId,
+                java.util.Map.of("previousStatus", previous.name(), "newStatus", saved.getStatus().name()));
+        return PurchaseOrderResponse.from(saved);
     }
 
     private Employee requireFinance(UUID financeUserId) {

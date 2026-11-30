@@ -1,6 +1,8 @@
 package com.procureflow.managerapproval;
 
 import com.procureflow.employee.Employee;
+import com.procureflow.audit.AuditAction;
+import com.procureflow.audit.AuditService;
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
 import com.procureflow.employee.exception.EmployeeNotFoundException;
@@ -28,12 +30,14 @@ public class ManagerApprovalService {
     private final PurchaseRequestRepository requestRepository;
     private final ApprovalDecisionRepository decisionRepository;
     private final EmployeeRepository employeeRepository;
+    private final AuditService audit;
 
     public ManagerApprovalService(PurchaseRequestRepository requestRepository,
-            ApprovalDecisionRepository decisionRepository, EmployeeRepository employeeRepository) {
+            ApprovalDecisionRepository decisionRepository, EmployeeRepository employeeRepository, AuditService audit) {
         this.requestRepository = requestRepository;
         this.decisionRepository = decisionRepository;
         this.employeeRepository = employeeRepository;
+        this.audit = audit;
     }
 
     public PurchaseRequestPageResponse listPending(UUID managerId, int page, int size) {
@@ -94,10 +98,14 @@ public class ManagerApprovalService {
         if (request.getStatus() != PurchaseRequestStatus.PENDING_APPROVAL) {
             throw new ApprovalStateException("Only pending requests can be approved or rejected");
         }
+        PurchaseRequestStatus previous = request.getStatus();
         if (decisionType == ApprovalDecisionType.APPROVED) request.approve(); else request.reject();
         ApprovalDecision decision = new ApprovalDecision(UUID.randomUUID(), request, manager, decisionType, reason);
         requestRepository.saveAndFlush(request);
-        return ApprovalDecisionResponse.from(decisionRepository.saveAndFlush(decision));
+        ApprovalDecision saved = decisionRepository.saveAndFlush(decision);
+        audit.record(managerId, decisionType == ApprovalDecisionType.APPROVED ? AuditAction.PURCHASE_REQUEST_APPROVED : AuditAction.PURCHASE_REQUEST_REJECTED,
+                "PURCHASE_REQUEST", requestId, java.util.Map.of("previousStatus", previous.name(), "newStatus", request.getStatus().name(), "decisionId", saved.getId(), "reason", reason == null ? "" : reason));
+        return ApprovalDecisionResponse.from(saved);
     }
 
     private Employee requireManager(UUID id) {

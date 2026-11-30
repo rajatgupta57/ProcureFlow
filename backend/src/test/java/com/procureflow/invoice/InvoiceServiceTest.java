@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.procureflow.employee.EmployeeRepository;
+import com.procureflow.audit.AuditService;
 import com.procureflow.invoice.dto.InvoiceRequest;
 import com.procureflow.invoice.exception.InvoiceRuleException;
 import com.procureflow.invoice.exception.InvoiceFileNotFoundException;
@@ -29,13 +30,14 @@ class InvoiceServiceTest {
     @Mock PurchaseOrderRepository purchaseOrders;
     @Mock EmployeeRepository employees;
     @Mock FileStorageService storage;
+    @Mock AuditService audit;
     InvoiceService service;
     UUID financeId = UUID.randomUUID(), poId = UUID.randomUUID(), vendorId = UUID.randomUUID();
     Vendor vendor;
     PurchaseOrder po;
 
     @BeforeEach void setup() {
-        service = new InvoiceService(invoices, purchaseOrders, employees, storage);
+        service = new InvoiceService(invoices, purchaseOrders, employees, storage, audit);
         vendor = new Vendor(vendorId, "Vendor", null, "v@example.test", null, null, null, null, null, null);
         po = mock(PurchaseOrder.class);
     }
@@ -54,6 +56,8 @@ class InvoiceServiceTest {
         assertEquals(vendorId, second.vendorId());
         assertEquals(new BigDecimal("12.50"), first.invoiceAmount());
         verify(invoices, times(2)).saveAndFlush(any());
+        verify(audit, times(2)).record(eq(financeId), eq(com.procureflow.audit.AuditAction.INVOICE_REGISTERED),
+                eq("INVOICE"), any(), anyMap());
     }
 
     @Test void rejectsDuplicateInvoiceNumber() {

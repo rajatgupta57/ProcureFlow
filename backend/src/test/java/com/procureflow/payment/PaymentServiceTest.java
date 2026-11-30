@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.procureflow.employee.*;
+import com.procureflow.audit.AuditService;
 import com.procureflow.invoice.*;
 import com.procureflow.invoice.exception.InvoiceNotFoundException;
 import com.procureflow.payment.dto.PaymentRequest;
@@ -27,7 +28,7 @@ class PaymentServiceTest {
 
     @BeforeEach void setup(){
         payments=mock(PaymentRepository.class); invoices=mock(InvoiceRepository.class); employees=mock(EmployeeRepository.class);
-        service=new PaymentService(payments,invoices,employees);
+        service=new PaymentService(payments,invoices,employees,mock(AuditService.class));
         invoice=mock(Invoice.class); finance=mock(Employee.class);
         when(employees.findByIdAndRoleAndActiveTrue(financeId,EmployeeRole.FINANCE)).thenReturn(Optional.of(finance));
         when(invoices.findByIdForUpdate(invoiceId)).thenReturn(Optional.of(invoice));

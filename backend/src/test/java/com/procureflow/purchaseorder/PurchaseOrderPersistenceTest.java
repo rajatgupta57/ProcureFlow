@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.procureflow.employee.Employee;
 import com.procureflow.employee.EmployeeRepository;
+import com.procureflow.audit.AuditEventRepository;
 import com.procureflow.purchaserequest.PurchaseRequest;
 import com.procureflow.purchaserequest.PurchaseRequestRepository;
 import com.procureflow.purchaseorder.dto.PurchaseOrderItemRequest;
@@ -31,6 +32,7 @@ class PurchaseOrderPersistenceTest {
     @Autowired private VendorRepository vendorRepository;
     @Autowired private PurchaseRequestRepository requestRepository;
     @Autowired private PurchaseOrderRepository orderRepository;
+    @Autowired private AuditEventRepository auditEvents;
     @Autowired private PurchaseOrderService service;
 
     @Test
@@ -60,6 +62,7 @@ class PurchaseOrderPersistenceTest {
         PurchaseOrderRequest request = new PurchaseOrderRequest(purchaseRequest.getId(), vendor.getId(),
                 LocalDate.now(), List.of(new PurchaseOrderItemRequest(purchaseRequest.getItems().getFirst().getId(),
                 new BigDecimal("210.00"), new BigDecimal("18.00"))));
+        long existingOrders = orderRepository.count();
         var created = service.create(financeId, request);
 
         assertTrue(created.poNumber().matches("PO-\\d{4}-\\d{6}"));
@@ -76,6 +79,10 @@ class PurchaseOrderPersistenceTest {
         assertThrows(PurchaseOrderStateException.class,
                 () -> service.updateStatus(financeId, created.id(), PurchaseOrderStatus.CREATED));
         assertThrows(PurchaseOrderStateException.class, () -> service.create(financeId, request));
-        assertEquals(1, orderRepository.count());
+        assertEquals(existingOrders + 1, orderRepository.count());
+        assertTrue(auditEvents.findAll().stream().anyMatch(e -> e.getActorId().equals(financeId)
+                && e.getEntityId().equals(created.id()) && e.getAction().equals("PURCHASE_ORDER_CREATED")));
+        assertTrue(auditEvents.findAll().stream().anyMatch(e -> e.getActorId().equals(financeId)
+                && e.getEntityId().equals(created.id()) && e.getAction().equals("PURCHASE_ORDER_STATUS_CHANGED")));
     }
 }
