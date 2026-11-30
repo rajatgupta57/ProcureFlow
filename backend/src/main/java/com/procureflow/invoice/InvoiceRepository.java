@@ -6,8 +6,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from Invoice i where i.id = :id")
+    java.util.Optional<Invoice> findByIdForUpdate(@Param("id") UUID id);
     @Query("select sum(i.invoiceAmount) from Invoice i where i.purchaseOrder.id = :poId")
     java.math.BigDecimal sumInvoiceAmountsForPo(@Param("poId") UUID poId);
     boolean existsByVendor_IdAndInvoiceNumber(UUID vendorId, String invoiceNumber);

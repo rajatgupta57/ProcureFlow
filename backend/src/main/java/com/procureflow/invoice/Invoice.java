@@ -53,6 +53,9 @@ public class Invoice {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
     private InvoiceStatus status = InvoiceStatus.RECEIVED;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status", nullable = false, length = 30)
+    private InvoicePaymentStatus paymentStatus = InvoicePaymentStatus.PENDING;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -103,6 +106,8 @@ public class Invoice {
     public String getOriginalFileName() { return originalFileName; }
     public long getFileSizeBytes() { return fileSizeBytes; }
     public InvoiceStatus getStatus() { return status; }
+    public InvoicePaymentStatus getPaymentStatus() { return paymentStatus; }
+    public void updatePaymentStatus(InvoicePaymentStatus next) { this.paymentStatus = next; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
