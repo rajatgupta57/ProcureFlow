@@ -10,4 +10,6 @@ public interface VendorRepository extends JpaRepository<Vendor, UUID> {
     boolean existsByEmailIgnoreCaseAndIdNot(String email, UUID id);
     boolean existsByGstinIgnoreCase(String gstin);
     boolean existsByGstinIgnoreCaseAndIdNot(String gstin, UUID id);
+    long countByIsActiveTrue();
+    long countByIsActiveFalse();
 }

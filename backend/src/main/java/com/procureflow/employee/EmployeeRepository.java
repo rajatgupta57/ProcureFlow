@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
     List<Employee> findAllByRoleAndActiveTrueOrderByFullNameAsc(EmployeeRole role);
@@ -12,4 +13,9 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
     boolean existsByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCaseAndIdNot(String email, UUID id);
     boolean existsByIdAndRoleAndActiveTrue(UUID id, EmployeeRole role);
+
+    @Query("select e.role, count(e) from Employee e group by e.role")
+    List<Object[]> countGroupedByRole();
+    long countByActiveTrue();
+    long countByActiveFalse();
 }

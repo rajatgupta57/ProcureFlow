@@ -1,5 +1,8 @@
 package com.procureflow.purchaserequest;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -24,4 +27,25 @@ public interface PurchaseRequestRepository extends JpaRepository<PurchaseRequest
 
     @Query(value = "SELECT nextval('purchase_request_number_seq')", nativeQuery = true)
     long nextRequestNumber();
+
+    @Query("select pr.status, count(pr) from PurchaseRequest pr where pr.requestedBy.id = :employeeId and pr.createdAt >= :from and pr.createdAt < :to group by pr.status")
+    List<Object[]> countByRequestedByGroupedByStatus(@Param("employeeId") UUID employeeId, @Param("from") Instant from, @Param("to") Instant to);
+
+    @Query("select coalesce(sum(pr.estimatedAmount), 0) from PurchaseRequest pr where pr.requestedBy.id = :employeeId and pr.createdAt >= :from and pr.createdAt < :to")
+    BigDecimal sumEstimatedAmountByRequestedBy(@Param("employeeId") UUID employeeId, @Param("from") Instant from, @Param("to") Instant to);
+
+    @Query("select pr from PurchaseRequest pr join fetch pr.vendor where pr.requestedBy.id = :employeeId and pr.createdAt >= :from and pr.createdAt < :to order by pr.createdAt desc, pr.id desc")
+    List<PurchaseRequest> findRecentByRequestedBy(@Param("employeeId") UUID employeeId, @Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
+
+    @Query("select count(pr) from PurchaseRequest pr where pr.assignedManager.id = :managerId and pr.status = :status and pr.createdAt >= :from and pr.createdAt < :to")
+    long countByAssignedManagerAndStatus(@Param("managerId") UUID managerId, @Param("status") PurchaseRequestStatus status, @Param("from") Instant from, @Param("to") Instant to);
+
+    @Query("select pr from PurchaseRequest pr join fetch pr.requestedBy join fetch pr.vendor where pr.assignedManager.id = :managerId and pr.status = :status and pr.createdAt >= :from and pr.createdAt < :to order by pr.createdAt desc, pr.id desc")
+    List<PurchaseRequest> findRecentByAssignedManagerAndStatus(@Param("managerId") UUID managerId, @Param("status") PurchaseRequestStatus status, @Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
+
+    @Query("select pr.status, count(pr) from PurchaseRequest pr where pr.createdAt >= :from and pr.createdAt < :to group by pr.status")
+    List<Object[]> countGroupedByStatus(@Param("from") Instant from, @Param("to") Instant to);
+
+    @Query("select coalesce(sum(pr.estimatedAmount), 0) from PurchaseRequest pr where pr.createdAt >= :from and pr.createdAt < :to")
+    BigDecimal sumEstimatedAmount(@Param("from") Instant from, @Param("to") Instant to);
 }

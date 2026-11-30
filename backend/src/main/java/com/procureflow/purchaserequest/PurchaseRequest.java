@@ -115,8 +115,10 @@ public class PurchaseRequest {
     public UUID getId() { return id; }
     public String getRequestNumber() { return requestNumber; }
     public UUID getRequestedById() { return requestedBy.getId(); }
+    public String getRequestedByName() { return requestedBy.getFullName(); }
     public UUID getAssignedManagerId() { return assignedManager.getId(); }
     public UUID getVendorId() { return vendor.getId(); }
+    public String getVendorName() { return vendor.getCompanyName(); }
     public String getTitle() { return title; }
     public String getDescription() { return description; }
     public LocalDate getRequiredDate() { return requiredDate; }

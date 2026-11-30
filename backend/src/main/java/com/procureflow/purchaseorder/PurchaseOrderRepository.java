@@ -1,5 +1,8 @@
 package com.procureflow.purchaseorder;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import jakarta.persistence.LockModeType;
@@ -26,4 +29,13 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
 
     @Query(value = "SELECT nextval('purchase_order_number_seq')", nativeQuery = true)
     long nextPurchaseOrderNumber();
+
+    @Query("select po.status, count(po) from PurchaseOrder po where po.createdAt >= :from and po.createdAt < :to group by po.status")
+    List<Object[]> countGroupedByStatus(@Param("from") Instant from, @Param("to") Instant to);
+
+    @Query("select coalesce(sum(po.totalAmount), 0) from PurchaseOrder po where po.status <> com.procureflow.purchaseorder.PurchaseOrderStatus.CANCELLED and po.createdAt >= :from and po.createdAt < :to")
+    BigDecimal sumOrderedAmountExcludingCancelled(@Param("from") Instant from, @Param("to") Instant to);
+
+    @Query("select po.vendor.id, po.vendor.companyName, count(po), coalesce(sum(po.totalAmount), 0) from PurchaseOrder po where po.status <> com.procureflow.purchaseorder.PurchaseOrderStatus.CANCELLED and po.createdAt >= :from and po.createdAt < :to group by po.vendor.id, po.vendor.companyName order by coalesce(sum(po.totalAmount), 0) desc")
+    List<Object[]> summarizeSpendByVendor(@Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
 }
