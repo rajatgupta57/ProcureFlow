@@ -81,6 +81,40 @@ class AuditManagementTest {
         assertTrue(events.existsById(id));
     }
 
+    @Test
+    void recordRedactsSensitiveFieldsNestedObjectsAndSpecialCharactersWithoutCorruptingJson() throws Exception {
+        UUID entityId = UUID.randomUUID();
+        UUID actorId = createUser("FINANCE");
+        audit.record(actorId, AuditAction.PAYMENT_RECORDED, "PAYMENT", entityId, Map.of(
+                "password", "secret,123} \"quoted\"",
+                "rawToken", "abc 123",
+                "upload_token", "up,tok",
+                "access_token", "acc:tok",
+                "api_key", "key!@#",
+                "authorization", "Bearer abc 123",
+                "jwt", "eyJhbGciOiJIUzI1NiJ9.payload.signature",
+                "nested", Map.of("secret", "nested-secret,value", "safeField", "keep-me"),
+                "invoiceNumber", "INV-2026-001",
+                "amount", 250.00));
+
+        var saved = events.findAll().stream()
+                .filter(e -> e.getEntityId().equals(entityId))
+                .findFirst().orElseThrow();
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(saved.getDetails());
+
+        assertEquals("[REDACTED]", json.get("password").asText());
+        assertEquals("[REDACTED]", json.get("rawToken").asText());
+        assertEquals("[REDACTED]", json.get("upload_token").asText());
+        assertEquals("[REDACTED]", json.get("access_token").asText());
+        assertEquals("[REDACTED]", json.get("api_key").asText());
+        assertEquals("[REDACTED]", json.get("authorization").asText());
+        assertEquals("[REDACTED]", json.get("jwt").asText());
+        assertEquals("[REDACTED]", json.get("nested").get("secret").asText());
+        assertEquals("keep-me", json.get("nested").get("safeField").asText());
+        assertEquals("INV-2026-001", json.get("invoiceNumber").asText());
+        assertEquals(250.00, json.get("amount").asDouble());
+    }
+
     private UUID createUser(String role) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, full_name, email, password_hash, role, active) VALUES (?, ?, ?, ?, ?, TRUE)",

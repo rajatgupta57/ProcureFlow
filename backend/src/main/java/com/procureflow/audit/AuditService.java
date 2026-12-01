@@ -7,10 +7,14 @@ import com.procureflow.audit.dto.AuditEventResponse;
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
 import java.time.Instant;
-import java.util.Map;
 import java.util.ArrayList;
-import jakarta.persistence.criteria.Predicate;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -18,6 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuditService {
+    private static final Pattern SENSITIVE_KEY = Pattern.compile(
+            "(?i)^(password|api[_-]?key|secret|jwt|authorization|upload[_-]?token|raw[_-]?token|access[_-]?token|refresh[_-]?token)$");
+    private static final Pattern JWT_TOKEN = Pattern.compile(
+            "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
+
     private final AuditEventRepository events;
     private final EmployeeRepository employees;
     private final ObjectMapper mapper;
@@ -27,12 +36,37 @@ public class AuditService {
     @Transactional
     public void record(UUID actor, AuditAction action, String entityType, UUID entityId, Map<String, ?> details) {
         try {
-            String safeDetails = mapper.writeValueAsString(details)
-                    .replaceAll("(?i)(password|api[_-]?key|secret|authorization|upload[_-]?token)(\\s*:\\s*)\\\"?[^,}\\\"]+", "$1$2\\\"[REDACTED]\\\"")
-                    .replaceAll("\\\"eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\\"", "\"[REDACTED]\"");
+            Object sanitized = details == null ? Map.of() : sanitizeMap(details);
+            String safeDetails = JWT_TOKEN.matcher(mapper.writeValueAsString(sanitized)).replaceAll("[REDACTED]");
             events.saveAndFlush(new AuditEvent(UUID.randomUUID(),actor,action.name(),entityType,entityId,Instant.now(),safeDetails));
         }
         catch (JsonProcessingException ex) { throw new IllegalStateException("Could not serialize audit details", ex); }
+    }
+
+    private Map<String, Object> sanitizeMap(Map<?, ?> source) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : source.entrySet()) {
+            String key = String.valueOf(entry.getKey());
+            out.put(key, SENSITIVE_KEY.matcher(key).matches() ? "[REDACTED]" : sanitizeValue(entry.getValue()));
+        }
+        return out;
+    }
+
+    private Object sanitizeValue(Object value) {
+        if (value instanceof Map<?, ?> nested) {
+            return sanitizeMap(nested);
+        }
+        if (value instanceof Collection<?> collection) {
+            List<Object> out = new ArrayList<>(collection.size());
+            for (Object item : collection) {
+                out.add(sanitizeValue(item));
+            }
+            return out;
+        }
+        if (value instanceof String str) {
+            return JWT_TOKEN.matcher(str).replaceAll("[REDACTED]");
+        }
+        return value;
     }
     @Transactional(readOnly=true)
     public AuditEventPageResponse search(UUID requester, UUID actor, String action, String entityType,
