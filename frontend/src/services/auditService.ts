@@ -1,0 +1,22 @@
+import { apiClient } from './apiClient';
+import type { AuditEventFilters, AuditEventPageResponse } from '../types/audit';
+
+export const auditService = {
+  async search(filters: AuditEventFilters): Promise<AuditEventPageResponse> {
+    const params: Record<string, string | number> = {
+      page: filters.page ?? 0,
+      size: filters.size ?? 20,
+    };
+    if (filters.actorId?.trim()) params.actorId = filters.actorId.trim();
+    if (filters.action?.trim()) params.action = filters.action.trim();
+    if (filters.entityType?.trim()) params.entityType = filters.entityType.trim();
+    if (filters.entityId?.trim()) params.entityId = filters.entityId.trim();
+    if (filters.fromDate) params.from = `${filters.fromDate}T00:00:00Z`;
+    if (filters.toDate) params.to = `${filters.toDate}T23:59:59Z`;
+
+    const { data } = await apiClient.get<AuditEventPageResponse>('/api/v1/audit-events', {
+      params,
+    });
+    return data;
+  },
+};

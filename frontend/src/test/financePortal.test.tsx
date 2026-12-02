@@ -1,0 +1,583 @@
+import { QueryClient } from '@tanstack/react-query';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from '../routes/AppRoutes';
+import { ApiError } from '../services/apiClient';
+import { financeService } from '../services/financeService';
+import type {
+  DiscrepancyResponse,
+  ExtractionResponse,
+  InvoicePaymentSummary,
+  InvoiceResponse,
+  PaymentResponse,
+  PurchaseOrderResponse,
+  VendorResponse,
+} from '../types/finance';
+import { createTestJwt, renderWithProviders } from './testUtils';
+
+const sampleVendor: VendorResponse = {
+  id: '33333333-3333-3333-3333-333333333333',
+  companyName: 'Acme Supplies',
+  contactPerson: 'Ravi',
+  email: 'billing@acme.test',
+  phone: null,
+  gstin: '27AABCU9603R1ZM',
+  address: null,
+  city: null,
+  state: null,
+  pincode: null,
+  isActive: true,
+  createdAt: '2026-12-01T00:00:00',
+  updatedAt: '2026-12-01T00:00:00',
+};
+
+const samplePo = (overrides?: Partial<PurchaseOrderResponse>): PurchaseOrderResponse => ({
+  id: '55555555-5555-5555-5555-555555555555',
+  poNumber: 'PO-2026-000001',
+  purchaseRequestId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  requestNumber: 'PR-2026-000001',
+  vendorId: sampleVendor.id,
+  vendorName: sampleVendor.companyName,
+  createdById: '11111111-1111-1111-1111-111111111111',
+  orderDate: '2026-12-01',
+  subtotal: 1000,
+  taxAmount: 180,
+  totalAmount: 1180,
+  status: 'CREATED',
+  items: [
+    {
+      id: '66666666-6666-6666-6666-666666666666',
+      itemName: 'Laptop',
+      description: null,
+      quantity: 1,
+      unitPrice: 1000,
+      taxRate: 18,
+      taxAmount: 180,
+      lineTotal: 1180,
+    },
+  ],
+  createdAt: '2026-12-01T10:00:00Z',
+  updatedAt: '2026-12-01T10:00:00Z',
+  ...overrides,
+});
+
+const sampleInvoice = (overrides?: Partial<InvoiceResponse>): InvoiceResponse => ({
+  id: '77777777-7777-7777-7777-777777777777',
+  invoiceNumber: 'INV-2026-01',
+  purchaseOrderId: '55555555-5555-5555-5555-555555555555',
+  vendorId: sampleVendor.id,
+  vendorName: sampleVendor.companyName,
+  invoiceDate: '2026-12-01',
+  dueDate: '2026-12-31',
+  invoiceAmount: 1180,
+  taxAmount: 180,
+  currency: 'INR',
+  fileName: 'inv.pdf',
+  fileSizeBytes: 1024,
+  status: 'VERIFIED',
+  createdAt: '2026-12-01T10:00:00Z',
+  updatedAt: '2026-12-01T10:00:00Z',
+  ...overrides,
+});
+
+describe('Finance Portal', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('lists purchase orders and transitions PO status with confirmation', async () => {
+    const user = userEvent.setup();
+    const createdPo = samplePo();
+    const sentPo = samplePo({ status: 'SENT' });
+
+    vi.spyOn(financeService, 'listVendors').mockResolvedValue([sampleVendor]);
+    vi.spyOn(financeService, 'listPurchaseOrders').mockResolvedValue({
+      content: [createdPo],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
+    vi.spyOn(financeService, 'getPurchaseOrder').mockResolvedValue(createdPo);
+    vi.spyOn(financeService, 'getUploadLinkStatus').mockResolvedValue({
+      purchaseOrderId: createdPo.id,
+      status: 'NONE',
+      expiresAt: null,
+    });
+    const statusSpy = vi.spyOn(financeService, 'updatePurchaseOrderStatus').mockResolvedValue(sentPo);
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/finance/purchase-orders/${createdPo.id}`],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText('PO-2026-000001')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /mark sent/i }));
+    await user.click(screen.getByRole('button', { name: /^confirm$/i }));
+
+    await waitFor(() => expect(statusSpy).toHaveBeenCalledWith(createdPo.id, 'SENT'));
+    expect(await screen.findByText(/PO-2026-000001 updated to SENT/i)).toBeInTheDocument();
+  });
+
+  it('validates and creates a purchase order', async () => {
+    const user = userEvent.setup();
+    const po = samplePo();
+    vi.spyOn(financeService, 'listVendors').mockResolvedValue([sampleVendor]);
+    const createSpy = vi.spyOn(financeService, 'createPurchaseOrder').mockResolvedValue(po);
+    vi.spyOn(financeService, 'getPurchaseOrder').mockResolvedValue(po);
+    vi.spyOn(financeService, 'getUploadLinkStatus').mockResolvedValue({
+      purchaseOrderId: po.id,
+      status: 'NONE',
+      expiresAt: null,
+    });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/finance/purchase-orders/new'],
+      token: createTestJwt('FINANCE'),
+    });
+
+    await user.click(screen.getByRole('button', { name: /create purchase order/i }));
+    expect(await screen.findByText(/enter a valid approved purchase request uuid/i)).toBeInTheDocument();
+    expect(createSpy).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText(/approved purchase request id/i), po.purchaseRequestId);
+    await user.selectOptions(screen.getByLabelText(/^vendor$/i), sampleVendor.id);
+    await user.type(screen.getByLabelText(/purchase request item id/i), '88888888-8888-8888-8888-888888888888');
+    await user.click(screen.getByRole('button', { name: /create purchase order/i }));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Purchase order PO-2026-000001 created/i)).toBeInTheDocument();
+  });
+
+  it('displays extraction, resolves discrepancy, and records payment on invoice details', async () => {
+    const user = userEvent.setup();
+    const inv = sampleInvoice();
+    const extraction: ExtractionResponse = {
+      invoiceId: inv.id,
+      status: 'DISCREPANCY_FOUND',
+      data: {
+        invoiceNumber: 'INV-2026-01',
+        invoiceDate: '2026-12-01',
+        dueDate: '2026-12-31',
+        vendorName: 'Acme Supplies',
+        vendorGstin: '27AABCU9603R1ZM',
+        poNumber: 'PO-2026-000001',
+        currency: 'INR',
+        subtotal: 1000,
+        taxAmount: 180,
+        totalAmount: 1180,
+        lineItems: [],
+      },
+      errorMessage: null,
+      attempts: 1,
+      startedAt: '2026-12-01T10:01:00Z',
+      completedAt: '2026-12-01T10:01:05Z',
+    };
+    const discrepancy: DiscrepancyResponse = {
+      id: '99999999-9999-9999-9999-999999999999',
+      invoiceId: inv.id,
+      type: 'PRICE_VARIANCE',
+      expectedValue: '1000.00',
+      actualValue: '1050.00',
+      description: 'Unit price variance',
+      resolutionStatus: 'OPEN',
+      resolutionNotes: null,
+      resolvedBy: null,
+      resolvedAt: null,
+      createdAt: '2026-12-01T10:01:05Z',
+    };
+    const summary: InvoicePaymentSummary = {
+      invoiceId: inv.id,
+      invoiceAmount: 1180,
+      paidAmount: 0,
+      outstandingBalance: 1180,
+      currency: 'INR',
+      paymentStatus: 'PENDING',
+    };
+    const payment: PaymentResponse = {
+      id: '12121212-1212-1212-1212-121212121212',
+      invoiceId: inv.id,
+      vendorId: sampleVendor.id,
+      transactionReference: 'UTR-991',
+      paymentDate: '2026-12-01',
+      amount: 500,
+      currency: 'INR',
+      paymentMethod: 'BANK_TRANSFER',
+      status: 'RECORDED',
+      notes: null,
+      recordedBy: '11111111-1111-1111-1111-111111111111',
+      statusChangedBy: null,
+      statusReason: null,
+      statusChangedAt: null,
+      createdAt: '2026-12-01T10:05:00Z',
+      updatedAt: '2026-12-01T10:05:00Z',
+    };
+
+    vi.spyOn(financeService, 'getInvoice').mockResolvedValue(inv);
+    vi.spyOn(financeService, 'getExtraction').mockResolvedValue(extraction);
+    vi.spyOn(financeService, 'listDiscrepancies').mockResolvedValue([discrepancy]);
+    vi.spyOn(financeService, 'getInvoicePaymentSummary').mockResolvedValue(summary);
+    vi.spyOn(financeService, 'getInvoicePaymentHistory').mockResolvedValue([]);
+    const resolveSpy = vi.spyOn(financeService, 'resolveDiscrepancy').mockResolvedValue({
+      ...discrepancy,
+      resolutionStatus: 'RESOLVED',
+      resolutionNotes: 'Approved variance',
+    });
+    const paySpy = vi.spyOn(financeService, 'recordPayment').mockResolvedValue(payment);
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/finance/invoices/${inv.id}`],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText('INV-2026-01')).toBeInTheDocument();
+    expect(screen.getByText('Price Variance')).toBeInTheDocument();
+
+    // Resolve discrepancy
+    await user.click(screen.getByRole('button', { name: /^resolve$/i }));
+    await user.type(screen.getByLabelText(/justification notes/i), 'Approved variance');
+    await user.click(screen.getByRole('button', { name: /save resolution/i }));
+    await waitFor(() =>
+      expect(resolveSpy).toHaveBeenCalledWith(discrepancy.id, {
+        status: 'RESOLVED',
+        notes: 'Approved variance',
+      }),
+    );
+
+    // Record payment
+    await user.type(screen.getByLabelText(/transaction ref/i), 'UTR-991');
+    const amt = screen.getByLabelText(/amount \(inr\)/i);
+    await user.clear(amt);
+    await user.type(amt, '500');
+    await user.click(screen.getByRole('button', { name: /record payment/i }));
+
+    await waitFor(() => expect(paySpy).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Payment recorded/i)).toBeInTheDocument();
+  });
+
+  it('blocks non-finance users from finance routes', async () => {
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/finance/invoices'],
+      token: createTestJwt('EMPLOYEE'),
+    });
+    expect(await screen.findByRole('heading', { name: /access restricted/i })).toBeInTheDocument();
+  });
+
+  it('validates PDF file rules and submits internal invoice upload with taxAmount', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const inv = sampleInvoice();
+    vi.spyOn(financeService, 'listVendors').mockResolvedValue([sampleVendor]);
+    vi.spyOn(financeService, 'listInvoices').mockResolvedValue({
+      content: [],
+      page: 0,
+      size: 10,
+      totalElements: 0,
+      totalPages: 0,
+      last: true,
+    });
+    const registerSpy = vi.spyOn(financeService, 'registerInvoice').mockResolvedValue(inv);
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/finance/invoices'],
+      token: createTestJwt('FINANCE'),
+    });
+
+    await user.click(await screen.findByRole('button', { name: /upload invoice/i }));
+    await user.type(screen.getByLabelText(/invoice number/i), 'INV-2026-01');
+    await user.type(screen.getByLabelText(/purchase order id/i), inv.purchaseOrderId);
+    const amt = screen.getByLabelText(/invoice amount/i);
+    await user.clear(amt);
+    await user.type(amt, '1180');
+    const tax = screen.getByLabelText(/tax amount/i);
+    await user.type(tax, '180');
+
+    // Invalid extension
+    const badFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    await user.upload(screen.getByLabelText(/invoice pdf/i), badFile);
+    await user.click(screen.getByRole('button', { name: /register invoice/i }));
+    expect(await screen.findByText(/only pdf files are supported/i)).toBeInTheDocument();
+
+    // Empty PDF
+    const emptyPdf = new File([], 'empty.pdf', { type: 'application/pdf' });
+    await user.upload(screen.getByLabelText(/invoice pdf/i), emptyPdf);
+    await user.click(screen.getByRole('button', { name: /register invoice/i }));
+    expect(await screen.findByText(/selected pdf file is empty/i)).toBeInTheDocument();
+
+    // Oversized PDF (>10 MB)
+    const bigPdf = new File(['x'], 'big.pdf', { type: 'application/pdf' });
+    Object.defineProperty(bigPdf, 'size', { value: 11 * 1024 * 1024 });
+    await user.upload(screen.getByLabelText(/invoice pdf/i), bigPdf);
+    await user.click(screen.getByRole('button', { name: /register invoice/i }));
+    expect(await screen.findByText(/pdf file size must not exceed 10 mb/i)).toBeInTheDocument();
+
+    // Valid PDF
+    const validPdf = new File(['%PDF-1.4 valid'], 'inv.pdf', { type: 'application/pdf' });
+    await user.upload(screen.getByLabelText(/invoice pdf/i), validPdf);
+    await user.click(screen.getByRole('button', { name: /register invoice/i }));
+
+    await waitFor(() =>
+      expect(registerSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          invoiceNumber: 'INV-2026-01',
+          purchaseOrderId: inv.purchaseOrderId,
+          invoiceAmount: 1180,
+          taxAmount: 180,
+        }),
+        validPdf,
+      ),
+    );
+  });
+
+  it('triggers AI processing, records payment notes, and surfaces PDF download errors', async () => {
+    const user = userEvent.setup();
+    const inv = sampleInvoice();
+    const summary: InvoicePaymentSummary = {
+      invoiceId: inv.id,
+      invoiceAmount: 1180,
+      paidAmount: 0,
+      outstandingBalance: 1180,
+      currency: 'INR',
+      paymentStatus: 'PENDING',
+    };
+
+    vi.spyOn(financeService, 'getInvoice').mockResolvedValue(inv);
+    vi.spyOn(financeService, 'getExtraction').mockResolvedValue({
+      invoiceId: inv.id,
+      status: 'PENDING_EXTRACTION',
+      data: null,
+      errorMessage: null,
+      attempts: 0,
+      startedAt: null,
+      completedAt: null,
+    });
+    vi.spyOn(financeService, 'listDiscrepancies').mockResolvedValue([]);
+    vi.spyOn(financeService, 'getInvoicePaymentSummary').mockResolvedValue(summary);
+    vi.spyOn(financeService, 'getInvoicePaymentHistory').mockResolvedValue([]);
+    const processSpy = vi.spyOn(financeService, 'triggerProcessing').mockResolvedValue({
+      invoiceId: inv.id,
+      status: 'PROCESSING',
+      data: null,
+      errorMessage: null,
+      attempts: 1,
+      startedAt: '2026-12-01T10:01:00Z',
+      completedAt: null,
+    });
+    vi.spyOn(financeService, 'downloadInvoicePdf').mockRejectedValue(
+      new ApiError(404, 'Not Found', 'Invoice PDF file is missing'),
+    );
+    const paySpy = vi.spyOn(financeService, 'recordPayment').mockResolvedValue({
+      id: '12121212-1212-1212-1212-121212121212',
+      invoiceId: inv.id,
+      vendorId: sampleVendor.id,
+      transactionReference: 'UTR-NOTES-1',
+      paymentDate: '2026-12-01',
+      amount: 250,
+      currency: 'INR',
+      paymentMethod: 'UPI',
+      status: 'RECORDED',
+      notes: 'Milestone 1 advance',
+      recordedBy: '11111111-1111-1111-1111-111111111111',
+      statusChangedBy: null,
+      statusReason: null,
+      statusChangedAt: null,
+      createdAt: '2026-12-01T10:05:00Z',
+      updatedAt: '2026-12-01T10:05:00Z',
+    });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/finance/invoices/${inv.id}`],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText('INV-2026-01')).toBeInTheDocument();
+
+    // AI processing
+    await user.click(screen.getByRole('button', { name: /run extraction & matching/i }));
+    await waitFor(() => expect(processSpy).toHaveBeenCalledWith(inv.id));
+    expect(await screen.findByText(/ai extraction and po matching completed/i)).toBeInTheDocument();
+
+    // PDF download error
+    await user.click(screen.getByRole('button', { name: /download pdf/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invoice PDF file is missing');
+
+    // Record payment with notes
+    await user.type(screen.getByLabelText(/transaction ref/i), 'UTR-NOTES-1');
+    const amt = screen.getByLabelText(/amount \(inr\)/i);
+    await user.clear(amt);
+    await user.type(amt, '250');
+    await user.selectOptions(screen.getByLabelText(/^method$/i), 'UPI');
+    await user.type(screen.getByLabelText(/notes \(optional\)/i), 'Milestone 1 advance');
+    await user.click(screen.getByRole('button', { name: /record payment/i }));
+
+    await waitFor(() =>
+      expect(paySpy).toHaveBeenCalledWith(
+        inv.id,
+        expect.objectContaining({
+          transactionReference: 'UTR-NOTES-1',
+          amount: 250,
+          paymentMethod: 'UPI',
+          notes: 'Milestone 1 advance',
+        }),
+      ),
+    );
+  });
+
+  it('displays secondary query errors and supports retry on invoice details', async () => {
+    const user = userEvent.setup();
+    const inv = sampleInvoice();
+    vi.spyOn(financeService, 'getInvoice').mockResolvedValue(inv);
+    const extractionSpy = vi
+      .spyOn(financeService, 'getExtraction')
+      .mockRejectedValueOnce(new ApiError(500, 'Server Error', 'Extraction service unavailable'))
+      .mockResolvedValueOnce({
+        invoiceId: inv.id,
+        status: 'MATCHED',
+        data: null,
+        errorMessage: null,
+        attempts: 1,
+        startedAt: '2026-12-01T10:00:00Z',
+        completedAt: '2026-12-01T10:01:00Z',
+      });
+    vi.spyOn(financeService, 'listDiscrepancies').mockRejectedValue(
+      new ApiError(500, 'Server Error', 'Discrepancies unavailable'),
+    );
+    vi.spyOn(financeService, 'getInvoicePaymentSummary').mockRejectedValue(
+      new ApiError(500, 'Server Error', 'Summary unavailable'),
+    );
+    vi.spyOn(financeService, 'getInvoicePaymentHistory').mockResolvedValue([]);
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/finance/invoices/${inv.id}`],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText('Extraction service unavailable')).toBeInTheDocument();
+    expect(screen.getByText('Discrepancies unavailable')).toBeInTheDocument();
+    expect(screen.getByText('Unable to load payment details.')).toBeInTheDocument();
+
+    const retryButtons = screen.getAllByRole('button', { name: /retry/i });
+    await user.click(retryButtons[0]);
+    await waitFor(() => expect(extractionSpy).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('Matched')).toBeInTheDocument();
+  });
+
+  it('updates payment status to FAILED/REVERSED, displays errors, and invalidates invoice payment cache', async () => {
+    const user = userEvent.setup();
+    const inv = sampleInvoice();
+    const payment: PaymentResponse = {
+      id: '12121212-1212-1212-1212-121212121212',
+      invoiceId: inv.id,
+      vendorId: sampleVendor.id,
+      transactionReference: 'UTR-PAY-1',
+      paymentDate: '2026-12-01',
+      amount: 500,
+      currency: 'INR',
+      paymentMethod: 'BANK_TRANSFER',
+      status: 'RECORDED',
+      notes: null,
+      recordedBy: '11111111-1111-1111-1111-111111111111',
+      statusChangedBy: null,
+      statusReason: null,
+      statusChangedAt: null,
+      createdAt: '2026-12-01T10:05:00Z',
+      updatedAt: '2026-12-01T10:05:00Z',
+    };
+
+    vi.spyOn(financeService, 'listPayments').mockResolvedValue({
+      payments: [payment],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
+    const changeSpy = vi
+      .spyOn(financeService, 'changePaymentStatus')
+      .mockRejectedValueOnce(new ApiError(400, 'Bad Request', 'Cannot transition payment'))
+      .mockResolvedValueOnce({ ...payment, status: 'REVERSED', statusReason: 'Bank reversal' });
+
+    const invalidateSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/finance/payments'],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText('UTR-PAY-1')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^update status$/i }));
+    await user.selectOptions(screen.getByLabelText(/new status/i), 'REVERSED');
+    await user.type(screen.getByLabelText(/reason/i), 'Bank reversal');
+    const modalButtons = screen.getAllByRole('button', { name: /^update status$/i });
+    await user.click(modalButtons[modalButtons.length - 1]);
+
+    // First attempt fails -> modal displays error
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot transition payment');
+
+    // Retry succeeds -> invalidates payment summary & history caches
+    const retryModalButtons = screen.getAllByRole('button', { name: /^update status$/i });
+    await user.click(retryModalButtons[retryModalButtons.length - 1]);
+    await waitFor(() =>
+      expect(changeSpy).toHaveBeenLastCalledWith(payment.id, {
+        status: 'REVERSED',
+        reason: 'Bank reversal',
+      }),
+    );
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'payments'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'invoices', 'payment-summary'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'invoices', 'payment-history'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'finance'] });
+    });
+  });
+
+  it('generates, regenerates, and revokes vendor upload links on PO details', async () => {
+    const user = userEvent.setup();
+    const sentPo = samplePo({ status: 'SENT' });
+    vi.spyOn(financeService, 'getPurchaseOrder').mockResolvedValue(sentPo);
+    vi.spyOn(financeService, 'getUploadLinkStatus')
+      .mockRejectedValueOnce(new ApiError(404, 'Not Found', 'No upload link'))
+      .mockResolvedValue({
+        purchaseOrderId: sentPo.id,
+        status: 'ACTIVE',
+        expiresAt: '2026-12-31T00:00:00Z',
+      });
+    const genSpy = vi.spyOn(financeService, 'generateUploadLink').mockResolvedValue({
+      purchaseOrderId: sentPo.id,
+      status: 'ACTIVE',
+      expiresAt: '2026-12-31T00:00:00Z',
+      uploadUrl: 'http://localhost:5173/vendor-upload/tok-1',
+    });
+    const regenSpy = vi.spyOn(financeService, 'regenerateUploadLink').mockResolvedValue({
+      purchaseOrderId: sentPo.id,
+      status: 'ACTIVE',
+      expiresAt: '2026-12-31T00:00:00Z',
+      uploadUrl: 'http://localhost:5173/vendor-upload/tok-2',
+    });
+    const revokeSpy = vi.spyOn(financeService, 'revokeUploadLink').mockResolvedValue({
+      purchaseOrderId: sentPo.id,
+      status: 'REVOKED',
+      expiresAt: '2026-12-31T00:00:00Z',
+    });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/finance/purchase-orders/${sentPo.id}`],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText('PO-2026-000001')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^generate upload link$/i }));
+    await waitFor(() => expect(genSpy).toHaveBeenCalledWith(sentPo.id));
+    expect(await screen.findByText('http://localhost:5173/vendor-upload/tok-1')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /regenerate/i }));
+    await waitFor(() => expect(regenSpy).toHaveBeenCalledWith(sentPo.id));
+    expect(await screen.findByText('http://localhost:5173/vendor-upload/tok-2')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /revoke/i }));
+    await waitFor(() => expect(revokeSpy).toHaveBeenCalledWith(sentPo.id));
+    expect(await screen.findByText(/vendor upload link revoked/i)).toBeInTheDocument();
+  });
+});

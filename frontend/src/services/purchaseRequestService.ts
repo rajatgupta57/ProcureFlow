@@ -1,0 +1,38 @@
+import { apiClient } from './apiClient';
+import type {
+  PurchaseRequestPageResponse,
+  PurchaseRequestRequest,
+  PurchaseRequestResponse,
+} from '../types/purchaseRequest';
+
+export const purchaseRequestService = {
+  async list(employeeId: string, page = 0, size = 10): Promise<PurchaseRequestPageResponse> {
+    const { data } = await apiClient.get<PurchaseRequestPageResponse>(
+      `/api/v1/employees/${employeeId}/purchase-requests`,
+      { params: { page, size } },
+    );
+    return data;
+  },
+
+  async getById(employeeId: string, requestId: string): Promise<PurchaseRequestResponse> {
+    const { data } = await apiClient.get<PurchaseRequestResponse>(
+      `/api/v1/employees/${employeeId}/purchase-requests/${requestId}`,
+    );
+    return data;
+  },
+
+  async create(employeeId: string, payload: PurchaseRequestRequest): Promise<PurchaseRequestResponse> {
+    const { data } = await apiClient.post<PurchaseRequestResponse>(
+      `/api/v1/employees/${employeeId}/purchase-requests`,
+      payload,
+    );
+    return data;
+  },
+
+  async cancel(employeeId: string, requestId: string): Promise<PurchaseRequestResponse> {
+    const { data } = await apiClient.patch<PurchaseRequestResponse>(
+      `/api/v1/employees/${employeeId}/purchase-requests/${requestId}/cancel`,
+    );
+    return data;
+  },
+};

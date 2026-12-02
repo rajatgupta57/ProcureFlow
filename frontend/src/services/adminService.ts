@@ -1,0 +1,67 @@
+import { apiClient } from './apiClient';
+import type {
+  EmployeeResponse,
+  EmployeeUpdateRequest,
+  UpdateUserRoleRequest,
+  UserProvisionRequest,
+  UserResponse,
+  VendorRequest,
+} from '../types/admin';
+import type { VendorResponse } from '../types/finance';
+
+export const adminService = {
+  async listEmployees(): Promise<EmployeeResponse[]> {
+    const { data } = await apiClient.get<EmployeeResponse[]>('/api/v1/employees');
+    return data;
+  },
+
+  async getEmployee(id: string): Promise<EmployeeResponse> {
+    const { data } = await apiClient.get<EmployeeResponse>(`/api/v1/employees/${id}`);
+    return data;
+  },
+
+  async provisionUser(payload: UserProvisionRequest): Promise<UserResponse> {
+    const { data } = await apiClient.post<UserResponse>('/api/v1/users', payload);
+    return data;
+  },
+
+  async updateEmployee(id: string, payload: EmployeeUpdateRequest): Promise<EmployeeResponse> {
+    const { data } = await apiClient.put<EmployeeResponse>(`/api/v1/employees/${id}`, payload);
+    return data;
+  },
+
+  async deactivateEmployee(id: string): Promise<EmployeeResponse> {
+    const { data } = await apiClient.patch<EmployeeResponse>(`/api/v1/employees/${id}/deactivate`);
+    return data;
+  },
+
+  async updateUserRole(id: string, payload: UpdateUserRoleRequest): Promise<UserResponse> {
+    const { data } = await apiClient.patch<UserResponse>(`/api/v1/users/${id}/role`, payload);
+    return data;
+  },
+
+  async listVendors(): Promise<VendorResponse[]> {
+    const { data } = await apiClient.get<VendorResponse[]>('/api/v1/vendors');
+    return data;
+  },
+
+  async getVendor(id: string): Promise<VendorResponse> {
+    const { data } = await apiClient.get<VendorResponse>(`/api/v1/vendors/${id}`);
+    return data;
+  },
+
+  async createVendor(payload: VendorRequest): Promise<VendorResponse> {
+    const { data } = await apiClient.post<VendorResponse>('/api/v1/vendors', payload);
+    return data;
+  },
+
+  async updateVendor(id: string, payload: VendorRequest): Promise<VendorResponse> {
+    const { data } = await apiClient.put<VendorResponse>(`/api/v1/vendors/${id}`, payload);
+    return data;
+  },
+
+  async deactivateVendor(id: string): Promise<VendorResponse> {
+    const { data } = await apiClient.patch<VendorResponse>(`/api/v1/vendors/${id}/deactivate`);
+    return data;
+  },
+};
