@@ -43,6 +43,17 @@ public interface PurchaseRequestRepository extends JpaRepository<PurchaseRequest
     @Query("select pr from PurchaseRequest pr join fetch pr.requestedBy join fetch pr.vendor where pr.assignedManager.id = :managerId and pr.status = :status and pr.createdAt >= :from and pr.createdAt < :to order by pr.createdAt desc, pr.id desc")
     List<PurchaseRequest> findRecentByAssignedManagerAndStatus(@Param("managerId") UUID managerId, @Param("status") PurchaseRequestStatus status, @Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
 
+    @Query("select pr from PurchaseRequest pr where (:status is null or pr.status = :status) "
+            + "and (:vendorId is null or pr.vendor.id = :vendorId) "
+            + "and (:unconvertedOnly = false or not exists ("
+            + "select 1 from PurchaseOrder po where po.purchaseRequest.id = pr.id "
+            + "and po.status <> com.procureflow.purchaseorder.PurchaseOrderStatus.CANCELLED))")
+    Page<PurchaseRequest> searchForProcurement(
+            @Param("status") PurchaseRequestStatus status,
+            @Param("vendorId") UUID vendorId,
+            @Param("unconvertedOnly") boolean unconvertedOnly,
+            Pageable pageable);
+
     @Query("select pr.status, count(pr) from PurchaseRequest pr where pr.createdAt >= :from and pr.createdAt < :to group by pr.status")
     List<Object[]> countGroupedByStatus(@Param("from") Instant from, @Param("to") Instant to);
 

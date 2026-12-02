@@ -178,6 +178,26 @@ class PurchaseRequestServiceTest {
         assertEquals(2, response.items().size());
     }
 
+    @Test
+    void searchValidatesPaginationAndDelegatesFilters() {
+        PurchaseRequest request = purchaseRequest();
+        when(purchaseRequestRepository.searchForProcurement(
+                PurchaseRequestStatus.APPROVED, vendorId, true,
+                org.springframework.data.domain.PageRequest.of(0, 10,
+                        org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt")
+                                .and(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "id")))))
+                .thenReturn(new PageImpl<>(List.of(request)));
+
+        var page = purchaseRequestService.search(PurchaseRequestStatus.APPROVED, vendorId, true, 0, 10);
+
+        assertEquals(1, page.content().size());
+        assertEquals(request.getId(), page.content().getFirst().id());
+        assertThrows(InvalidPurchaseRequestException.class,
+                () -> purchaseRequestService.search(PurchaseRequestStatus.APPROVED, null, false, -1, 10));
+        assertThrows(InvalidPurchaseRequestException.class,
+                () -> purchaseRequestService.search(PurchaseRequestStatus.APPROVED, null, false, 0, 101));
+    }
+
     private PurchaseRequest purchaseRequest() {
         return new PurchaseRequest(UUID.randomUUID(), "PR-2026-000001", employee, manager, vendor,
                 "Old title", "Old justification", LocalDate.now(), List.of(

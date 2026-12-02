@@ -64,13 +64,34 @@ public class PurchaseRequestService {
 
     public PurchaseRequestPageResponse list(UUID employeeId, int page, int size) {
         findActiveEmployee(employeeId);
+        validatePagination(page, size);
+
+        Page<PurchaseRequest> result = purchaseRequestRepository.findAllByRequestedBy_Id(employeeId,
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return toPageResponse(result);
+    }
+
+    public PurchaseRequestPageResponse search(PurchaseRequestStatus status, UUID vendorId,
+            boolean unconvertedOnly, int page, int size) {
+        validatePagination(page, size);
+
+        Page<PurchaseRequest> result = purchaseRequestRepository.searchForProcurement(
+                status,
+                vendorId,
+                unconvertedOnly,
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")
+                        .and(Sort.by(Sort.Direction.DESC, "id"))));
+        return toPageResponse(result);
+    }
+
+    private void validatePagination(int page, int size) {
         if (page < 0) throw new InvalidPurchaseRequestException("Page must be zero or greater");
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new InvalidPurchaseRequestException("Page size must be between 1 and " + MAX_PAGE_SIZE);
         }
+    }
 
-        Page<PurchaseRequest> result = purchaseRequestRepository.findAllByRequestedBy_Id(employeeId,
-                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+    private PurchaseRequestPageResponse toPageResponse(Page<PurchaseRequest> result) {
         return new PurchaseRequestPageResponse(result.getContent().stream()
                 .map(PurchaseRequestResponse::from).toList(), result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages(), result.isLast());

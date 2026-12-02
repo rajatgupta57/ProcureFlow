@@ -65,6 +65,22 @@ class VendorServiceTest {
         verify(vendorRepository, never()).delete(any());
     }
 
+    @Test
+    void listActiveSummariesMapsOnlyMinimalFields() {
+        UUID id = UUID.randomUUID();
+        Vendor vendor = new Vendor(id, "Acme Supplies", "Priya", "billing@acme.com", "9999999999",
+                "27ABCDE1234F1Z5", "MG Road", "Bengaluru", "Karnataka", "560001");
+        when(vendorRepository.findAllByIsActiveTrueOrderByCompanyNameAsc()).thenReturn(java.util.List.of(vendor));
+
+        var summaries = vendorService.listActiveSummaries();
+
+        assertEquals(1, summaries.size());
+        assertEquals(id, summaries.getFirst().id());
+        assertEquals("Acme Supplies", summaries.getFirst().companyName());
+        assertEquals("Bengaluru", summaries.getFirst().city());
+        assertEquals("Karnataka", summaries.getFirst().state());
+    }
+
     private VendorRequest validRequest(String name, String email, String gstin) {
         return new VendorRequest(name, null, email, null, gstin, null, null, null, null);
     }

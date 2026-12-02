@@ -2,6 +2,7 @@ package com.procureflow.vendor;
 
 import com.procureflow.vendor.dto.VendorRequest;
 import com.procureflow.vendor.dto.VendorResponse;
+import com.procureflow.vendor.dto.VendorSummaryResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
@@ -33,6 +34,12 @@ public class VendorController {
 
     @GetMapping @PreAuthorize("hasAnyRole('FINANCE','AUDITOR','ADMIN')")
     public List<VendorResponse> listActive() { return vendorService.listActive(); }
+
+    @GetMapping("/active")
+    @PreAuthorize("hasAnyRole('EMPLOYEE','MANAGER','FINANCE','AUDITOR','ADMIN')")
+    public List<VendorSummaryResponse> listActiveSummaries() {
+        return vendorService.listActiveSummaries();
+    }
 
     @GetMapping("/{id}") @PreAuthorize("hasAnyRole('FINANCE','AUDITOR','ADMIN')")
     public VendorResponse getById(@PathVariable UUID id) { return vendorService.getById(id); }

@@ -2,6 +2,7 @@ package com.procureflow.vendor;
 
 import com.procureflow.vendor.dto.VendorRequest;
 import com.procureflow.vendor.dto.VendorResponse;
+import com.procureflow.vendor.dto.VendorSummaryResponse;
 import com.procureflow.vendor.exception.DuplicateVendorException;
 import com.procureflow.vendor.exception.VendorNotFoundException;
 import java.util.List;
@@ -32,6 +33,11 @@ public class VendorService {
     public List<VendorResponse> listActive() {
         return vendorRepository.findAllByIsActiveTrueOrderByCompanyNameAsc().stream()
                 .map(VendorResponse::from).toList();
+    }
+
+    public List<VendorSummaryResponse> listActiveSummaries() {
+        return vendorRepository.findAllByIsActiveTrueOrderByCompanyNameAsc().stream()
+                .map(VendorSummaryResponse::from).toList();
     }
 
     public VendorResponse getById(UUID id) {

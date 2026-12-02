@@ -252,6 +252,122 @@ class SecurityEndpointsIntegrationTest {
     }
 
     @Test
+    void activeVendorLookupAllowsAllRolesOmitsInactiveAndHidesSensitiveFields() throws Exception {
+        Vendor active = vendors.saveAndFlush(new Vendor(
+                UUID.randomUUID(), "Lookup Active Co", "Contact Person",
+                "secret-" + UUID.randomUUID() + "@vendor.test", "+919876543210",
+                "27AABCU9603R1ZM", "100 Secret St", "Pune", "Maharashtra", "411001"));
+        Vendor inactive = new Vendor(
+                UUID.randomUUID(), "Lookup Inactive Co", "Hidden",
+                "inactive-" + UUID.randomUUID() + "@vendor.test", null,
+                null, null, "Mumbai", "Maharashtra", null);
+        inactive.deactivate();
+        vendors.saveAndFlush(inactive);
+
+        mvc.perform(get("/api/v1/vendors/active")).andExpect(status().isUnauthorized());
+
+        Employee employee = createEmployee("vl-emp", null);
+        Employee manager = createUser("vl-mgr", EmployeeRole.MANAGER, null);
+        Employee finance = createUser("vl-fin", EmployeeRole.FINANCE, null);
+        Employee auditor = createUser("vl-aud", EmployeeRole.AUDITOR, null);
+        Employee admin = createUser("vl-adm", EmployeeRole.ADMIN, null);
+
+        for (Employee caller : List.of(employee, manager, finance, auditor, admin)) {
+            mvc.perform(auth(get("/api/v1/vendors/active"), caller))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.id == '" + active.getId() + "')].companyName").value("Lookup Active Co"))
+                    .andExpect(jsonPath("$[?(@.id == '" + active.getId() + "')].city").value("Pune"))
+                    .andExpect(jsonPath("$[?(@.id == '" + active.getId() + "')].state").value("Maharashtra"))
+                    .andExpect(jsonPath("$[?(@.id == '" + inactive.getId() + "')]").isEmpty())
+                    .andExpect(jsonPath("$[0].email").doesNotExist())
+                    .andExpect(jsonPath("$[0].phone").doesNotExist())
+                    .andExpect(jsonPath("$[0].gstin").doesNotExist())
+                    .andExpect(jsonPath("$[0].address").doesNotExist())
+                    .andExpect(jsonPath("$[0].pincode").doesNotExist());
+        }
+
+        mvc.perform(auth(get("/api/v1/vendors"), employee)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void procurementPurchaseRequestListingEnforcesRolesFiltersAndUnconvertedLogic() throws Exception {
+        Employee manager = createUser("prlist-mgr", EmployeeRole.MANAGER, null);
+        Employee employee = createEmployee("prlist-emp", manager.getId());
+        Employee finance = createUser("prlist-fin", EmployeeRole.FINANCE, null);
+        Employee auditor = createUser("prlist-aud", EmployeeRole.AUDITOR, null);
+        Employee admin = createUser("prlist-adm", EmployeeRole.ADMIN, null);
+        Vendor v1 = createVendor();
+        Vendor v2 = createVendor();
+
+        PurchaseRequest approvedNoPo = createRequest(employee, manager, v1);
+        approvedNoPo.approve();
+        requests.saveAndFlush(approvedNoPo);
+
+        PurchaseRequest approvedCancelledPo = createRequest(employee, manager, v1);
+        approvedCancelledPo.approve();
+        requests.saveAndFlush(approvedCancelledPo);
+        PurchaseOrder cancelledPo = new PurchaseOrder(UUID.randomUUID(), "PO-CAN-" + UUID.randomUUID(),
+                approvedCancelledPo, v1, finance, LocalDate.now(),
+                List.of(new PurchaseOrder.PurchaseOrderItemData("Item", null, BigDecimal.ONE,
+                        new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("10.00"))),
+                new BigDecimal("10.00"), BigDecimal.ZERO, new BigDecimal("10.00"));
+        cancelledPo.transitionTo(PurchaseOrderStatus.CANCELLED);
+        orders.saveAndFlush(cancelledPo);
+
+        PurchaseRequest approvedActivePo = createRequest(employee, manager, v1);
+        approvedActivePo.approve();
+        requests.saveAndFlush(approvedActivePo);
+        PurchaseOrder activePo = new PurchaseOrder(UUID.randomUUID(), "PO-ACT-" + UUID.randomUUID(),
+                approvedActivePo, v1, finance, LocalDate.now(),
+                List.of(new PurchaseOrder.PurchaseOrderItemData("Item", null, BigDecimal.ONE,
+                        new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("10.00"))),
+                new BigDecimal("10.00"), BigDecimal.ZERO, new BigDecimal("10.00"));
+        activePo.transitionTo(PurchaseOrderStatus.SENT);
+        orders.saveAndFlush(activePo);
+
+        PurchaseRequest pendingV2 = createRequest(employee, manager, v2);
+
+        mvc.perform(get("/api/v1/purchase-requests")).andExpect(status().isUnauthorized());
+        mvc.perform(auth(get("/api/v1/purchase-requests"), employee)).andExpect(status().isForbidden());
+        mvc.perform(auth(get("/api/v1/purchase-requests"), manager)).andExpect(status().isForbidden());
+
+        for (Employee allowed : List.of(finance, auditor, admin)) {
+            mvc.perform(auth(get("/api/v1/purchase-requests")
+                            .param("status", "APPROVED")
+                            .param("vendorId", v1.getId().toString())
+                            .param("unconvertedOnly", "true"), allowed))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalElements").value(2))
+                    .andExpect(jsonPath("$.content[?(@.id == '" + approvedNoPo.getId() + "')]").exists())
+                    .andExpect(jsonPath("$.content[?(@.id == '" + approvedCancelledPo.getId() + "')]").exists())
+                    .andExpect(jsonPath("$.content[?(@.id == '" + approvedActivePo.getId() + "')]").isEmpty())
+                    .andExpect(jsonPath("$.content[?(@.id == '" + pendingV2.getId() + "')]").isEmpty());
+        }
+
+        // Vendor filter + pagination + empty results + input validation
+        mvc.perform(auth(get("/api/v1/purchase-requests")
+                        .param("status", "APPROVED")
+                        .param("vendorId", v1.getId().toString())
+                        .param("page", "0")
+                        .param("size", "1"), finance))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.last").value(false));
+
+        mvc.perform(auth(get("/api/v1/purchase-requests")
+                        .param("vendorId", UUID.randomUUID().toString()), finance))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.content").isEmpty());
+
+        mvc.perform(auth(get("/api/v1/purchase-requests").param("vendorId", "not-a-uuid"), finance))
+                .andExpect(status().isBadRequest());
+        mvc.perform(auth(get("/api/v1/purchase-requests").param("page", "-1"), finance))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void purchaseOrdersInvoicesPaymentsAndUploadLinkManagementEnforceRoleRestrictions() throws Exception {
         Employee finance = createUser("sec-finance", EmployeeRole.FINANCE, null);
         Employee auditor = createUser("sec-auditor", EmployeeRole.AUDITOR, null);
