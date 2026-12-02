@@ -1,9 +1,11 @@
 package com.procureflow.audit;
 
 import com.procureflow.audit.dto.AuditEventPageResponse;
+import com.procureflow.audit.dto.AuditEventResponse;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,5 +24,11 @@ public class AuditController {
             @RequestParam(required=false) Instant from, @RequestParam(required=false) Instant to,
             @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size){
         return service.search(actor.id(),actorId,action,entityType,entityId,from,to,page,size);
+    }
+
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('AUDITOR','ADMIN')")
+    public AuditEventResponse getById(@AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID id) {
+        return service.getById(actor.id(), id);
     }
 }

@@ -64,6 +64,8 @@ class SecurityEndpointsIntegrationTest {
     @Autowired private PurchaseRequestRepository requests;
     @Autowired private PurchaseOrderRepository orders;
     @Autowired private VendorUploadLinkService uploadLinks;
+    @Autowired private com.procureflow.audit.AuditService auditService;
+    @Autowired private com.procureflow.audit.AuditEventRepository auditEvents;
     @Autowired private JdbcTemplate jdbc;
     @PersistenceContext private EntityManager entityManager;
 
@@ -207,6 +209,46 @@ class SecurityEndpointsIntegrationTest {
         mvc.perform(auth(get("/api/v1/audit-events"), finance)).andExpect(status().isForbidden());
         mvc.perform(auth(get("/api/v1/audit-events"), manager)).andExpect(status().isForbidden());
         mvc.perform(auth(get("/api/v1/audit-events"), employee)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void auditEventByIdEnforcesRolesRedactionAnd404() throws Exception {
+        Employee auditor = createUser("audit-id-auditor", EmployeeRole.AUDITOR, null);
+        Employee admin = createUser("audit-id-admin", EmployeeRole.ADMIN, null);
+        Employee finance = createUser("audit-id-finance", EmployeeRole.FINANCE, null);
+        Employee manager = createUser("audit-id-manager", EmployeeRole.MANAGER, null);
+        Employee employee = createEmployee("audit-id-employee", null);
+
+        UUID targetId = UUID.randomUUID();
+        auditService.record(finance.getId(), com.procureflow.audit.AuditAction.PAYMENT_RECORDED,
+                "PAYMENT", targetId, Map.of("password", "super-secret", "rawToken", "tok-123", "invoiceNumber", "INV-AUDIT-1"));
+        UUID eventId = auditEvents.findAll().stream()
+                .filter(e -> e.getEntityId().equals(targetId))
+                .findFirst().orElseThrow().getId();
+
+        mvc.perform(get("/api/v1/audit-events/" + eventId)).andExpect(status().isUnauthorized());
+
+        mvc.perform(auth(get("/api/v1/audit-events/" + eventId), auditor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(eventId.toString()))
+                .andExpect(jsonPath("$.details", org.hamcrest.Matchers.containsString("[REDACTED]")))
+                .andExpect(jsonPath("$.details", org.hamcrest.Matchers.containsString("INV-AUDIT-1")))
+                .andExpect(jsonPath("$.details", org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("super-secret"))))
+                .andExpect(jsonPath("$.details", org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("tok-123"))));
+
+        mvc.perform(auth(get("/api/v1/audit-events/" + eventId), admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(eventId.toString()));
+
+        mvc.perform(auth(get("/api/v1/audit-events/" + UUID.randomUUID()), auditor))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.title").value("Audit Event Not Found"))
+                .andExpect(jsonPath("$.detail").exists());
+
+        mvc.perform(auth(get("/api/v1/audit-events/" + eventId), employee)).andExpect(status().isForbidden());
+        mvc.perform(auth(get("/api/v1/audit-events/" + eventId), manager)).andExpect(status().isForbidden());
+        mvc.perform(auth(get("/api/v1/audit-events/" + eventId), finance)).andExpect(status().isForbidden());
     }
 
     @Test

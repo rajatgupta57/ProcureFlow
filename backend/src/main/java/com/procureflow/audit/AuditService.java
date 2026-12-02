@@ -69,12 +69,17 @@ public class AuditService {
         return value;
     }
     @Transactional(readOnly=true)
+    public AuditEventResponse getById(UUID requester, UUID id) {
+        requireAuditAccess(requester);
+        return events.findById(id)
+                .map(AuditEventResponse::from)
+                .orElseThrow(() -> new AuditEventNotFoundException(id));
+    }
+
+    @Transactional(readOnly=true)
     public AuditEventPageResponse search(UUID requester, UUID actor, String action, String entityType,
             UUID entityId, Instant from, Instant to, int page, int size) {
-        if (!employees.existsByIdAndRoleAndActiveTrue(requester, EmployeeRole.AUDITOR)
-                && !employees.existsByIdAndRoleAndActiveTrue(requester, EmployeeRole.ADMIN)) {
-            throw new AuditAccessException();
-        }
+        requireAuditAccess(requester);
         if(page<0||size<1||size>100) throw new AuditQueryException("Page must be >= 0 and size must be between 1 and 100");
         if(from!=null&&to!=null&&!from.isBefore(to)) throw new AuditQueryException("from must be before to");
         String normalizedAction=blankToNull(action); String normalizedType=blankToNull(entityType);
@@ -94,5 +99,12 @@ public class AuditService {
                 PageRequest.of(page,size,Sort.by(Sort.Direction.DESC,"occurredAt").and(Sort.by(Sort.Direction.DESC,"id"))));
         return new AuditEventPageResponse(result.getContent().stream().map(AuditEventResponse::from).toList(),result.getNumber(),result.getSize(),result.getTotalElements(),result.getTotalPages(),result.isLast());
     }
+    private void requireAuditAccess(UUID requester) {
+        if (!employees.existsByIdAndRoleAndActiveTrue(requester, EmployeeRole.AUDITOR)
+                && !employees.existsByIdAndRoleAndActiveTrue(requester, EmployeeRole.ADMIN)) {
+            throw new AuditAccessException();
+        }
+    }
+
     private String blankToNull(String value){return value==null||value.isBlank()?null:value.trim().toUpperCase(java.util.Locale.ROOT);}
 }

@@ -61,10 +61,29 @@ class AuditManagementTest {
     @Test
     void controllerExposesOnlyReadOnlyGetMapping() {
         var mapped = java.util.Arrays.stream(AuditController.class.getDeclaredMethods()).toList();
-        assertEquals(1, mapped.stream().filter(method -> method.isAnnotationPresent(GetMapping.class)).count());
+        assertEquals(2, mapped.stream().filter(method -> method.isAnnotationPresent(GetMapping.class)).count());
         assertTrue(mapped.stream().noneMatch(method -> method.isAnnotationPresent(PostMapping.class)
                 || method.isAnnotationPresent(PutMapping.class) || method.isAnnotationPresent(PatchMapping.class)
                 || method.isAnnotationPresent(DeleteMapping.class)));
+    }
+
+    @Test
+    void getByIdReturnsRedactedEventAndRejectsMissingOrUnauthorized() {
+        UUID auditor = createUser("AUDITOR");
+        UUID employee = createUser("EMPLOYEE");
+        UUID target = UUID.randomUUID();
+        audit.record(auditor, AuditAction.PAYMENT_RECORDED, "PAYMENT", target,
+                Map.of("password", "hidden", "amount", "50.00"));
+        UUID eventId = events.findAll().stream()
+                .filter(e -> e.getEntityId().equals(target))
+                .findFirst().orElseThrow().getId();
+
+        var found = audit.getById(auditor, eventId);
+        assertEquals(eventId, found.id());
+        assertTrue(found.details().contains("[REDACTED]"));
+        assertFalse(found.details().contains("hidden"));
+        assertThrows(AuditEventNotFoundException.class, () -> audit.getById(auditor, UUID.randomUUID()));
+        assertThrows(AuditAccessException.class, () -> audit.getById(employee, eventId));
     }
 
     @Test

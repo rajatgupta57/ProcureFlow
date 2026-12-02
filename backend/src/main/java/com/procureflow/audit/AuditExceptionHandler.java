@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class AuditExceptionHandler {
+    @ExceptionHandler(AuditEventNotFoundException.class)
+    public ResponseEntity<ProblemDetail> notFound(AuditEventNotFoundException ex) { return problem(HttpStatus.NOT_FOUND,"Audit Event Not Found",ex.getMessage()); }
     @ExceptionHandler(AuditAccessException.class)
     public ResponseEntity<ProblemDetail> forbidden(AuditAccessException ex) { return problem(HttpStatus.FORBIDDEN,"Audit Access Denied",ex.getMessage()); }
     @ExceptionHandler(AuditQueryException.class)

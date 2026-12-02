@@ -10,6 +10,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 @RestControllerAdvice
 public class InvoiceExceptionHandler {
@@ -21,6 +22,10 @@ public class InvoiceExceptionHandler {
     }
     @ExceptionHandler(InvoiceRuleException.class) public ResponseEntity<ProblemDetail> invalid(InvoiceRuleException ex) {
         return problem(HttpStatus.BAD_REQUEST, "Invoice Rule Violation", ex.getMessage(), "/errors/invoice-rule-violation");
+    }
+    @ExceptionHandler(MaxUploadSizeExceededException.class) public ResponseEntity<ProblemDetail> maxUploadSize(MaxUploadSizeExceededException ex) {
+        return problem(HttpStatus.CONTENT_TOO_LARGE, "File Too Large",
+                "Uploaded file exceeds the maximum allowed size of 10 MB", "/errors/file-too-large");
     }
     private ResponseEntity<ProblemDetail> problem(HttpStatus status, String title, String message, String type) {
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(status, message);
