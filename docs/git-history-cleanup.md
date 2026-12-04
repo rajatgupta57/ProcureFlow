@@ -1,83 +1,66 @@
-# ProcureFlow — Git History Security Audit & Cleanup Plan
+# ProcureFlow — Git History Security Audit & Cleanup Results
 
-> **Important:** History rewriting has **NOT** been executed in this phase. Review this plan carefully and create an offline backup before running any destructive Git commands.
-
----
-
-## 1. Audit Summary & Redacted Findings
-
-A full scan of all commits (`git rev-list --all`), branches (`master`), file paths, and configuration history revealed:
-
-| Finding | Severity | Affected File | Affected Commits | Current Status | Action Required |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Literal local development DB password fallback | **Low / Hygiene** (prior dev credential) | `backend/src/main/resources/application.yaml` | `3edf55c` through `52fcc67` (removed in `3dba6f0`) | **Fixed in HEAD** (`${DB_PASSWORD}`) | Scrub from Git history before making repo public; rotate if ever reused |
-| `JWT_SECRET`, `GEMINI_API_KEY`, `.env`, private keys, uploaded PDFs | None found | N/A | None | Clean across all commits | None |
-
-- No `.env` file, `.p12`/`.pfx`/`.jks`/`.pem`/`.key` file, or `uploads/` binary was ever committed.
-- `jwt-secret` and `api-key` in `application.yaml` used `${JWT_SECRET:}` and `${GEMINI_API_KEY:}` placeholders from their introduction.
+> **Current Status:**
+> - **Offline Mirror Backup & Manifest:** **Created and verified** at `C:\Users\rajat\ProcureFlow-backups\2026-12-05\`.
+> - **Local History Rewrite (`git-filter-repo`):** **Completed and verified** inside isolated clone `C:\Users\rajat\ProcureFlow-backups\2026-12-05\ProcureFlow-cleanup`.
+> - **Original Repository (`C:\Users\rajat\ProcureFlow`):** **Untouched** at `2182e8977c7b2adfb7331efae8f3bfd9bac951a5`.
+> - **GitHub Remote History Cleanup (`origin/master`):** **Pending explicit user approval** — remote history has not been modified.
 
 ---
 
-## 2. Backup Strategy (Mandatory Before Rewrite)
+## 1. Tooling & Environment
+- **Python:** `Python 3.12.10` (`winget install --id Python.Python.3.12 -e`)
+- **History Rewrite Tool:** `git-filter-repo 2.47.0` (`py -3.12 -m pip install --user git-filter-repo`, version hash `a40bce548d2c`)
+- **Git:** `git version 2.56.0.windows.2`
 
-Create a full mirror backup outside the working repository before touching history:
+---
+
+## 2. Backup & Isolated Workspace Paths (Preserved Untouched)
+- **Mirror Backup:** `C:\Users\rajat\ProcureFlow-backups\2026-12-05\ProcureFlow-mirror-backup.git`
+  - Verified `refs/heads/master` and `refs/remotes/origin/master` at `2182e8977c7b2adfb7331efae8f3bfd9bac951a5`
+  - `git fsck --full`: 0 errors (1 pre-existing dangling commit `f5c18adb83c0272d03db572e0dcfec9c18d808b3`)
+- **Backup Manifest:** `C:\Users\rajat\ProcureFlow-backups\2026-12-05\backup-manifest.txt`
+- **Isolated Cleanup Clone:** `C:\Users\rajat\ProcureFlow-backups\2026-12-05\ProcureFlow-cleanup`
+
+---
+
+## 3. Rewrite Summary & Commit Mapping
+- **Method:** `git filter-repo --replace-text <temp_replacements.txt> --force` inside `ProcureFlow-cleanup` only (replaced the 1 distinct historical literal password line in `backend/src/main/resources/application.yaml` with `    password: ${DB_PASSWORD}`).
+- **Temporary Replacement File:** Overwritten and deleted immediately after rewrite (`Test-Path` confirmed `False`).
+- **Affected Commits:** 13 historical commits (`3edf55c` through `b8c652c`, originally resolved in `3dba6f0`).
+- **Rewritten Graph:** All **33 commits** on `master` were re-hashed (`2182e8977c7b2adfb7331efae8f3bfd9bac951a5` → `748824714e24d0ad04c10cc998d9eec60f152265`).
+- **Old-to-New Commit Mapping File:** `C:\Users\rajat\ProcureFlow-backups\2026-12-05\ProcureFlow-cleanup\.git\filter-repo\commit-map`
+
+---
+
+## 4. Verification Results (Cleaned Clone)
+- **Historical `application.yaml` literal fallback scan (all 33 commits):** **0** occurrences.
+- **Non-env `password:` lines across `backend/src/main/resources/`, `.env*`, `docker-compose*` (all 33 commits):** **0** occurrences.
+- **Sensitive file paths (`.env`, `uploads/`, `.p12`, `.pfx`, `.jks`, `.pem`, `.key`):** **0** occurrences.
+- **`git fsck --full`:** Passed with **0 errors**.
+- **Tree Parity (`2182e897^{tree}` vs cleaned `HEAD^{tree}`):** **Identical** (`a73bb2b3974b1b02e81412f45b55b2c175abb7c4`).
+- **Branch Preservation:** `refs/heads/master` intact at `748824714e24d0ad04c10cc998d9eec60f152265` (no tags existed).
+- **Remaining Limitation:** The cleaned history exists only in `C:\Users\rajat\ProcureFlow-backups\2026-12-05\ProcureFlow-cleanup` until remote synchronization is approved; note also that because the old local dev word is a common English/role substring (e.g., `/admin/...`, `ADMIN`), generic substring `git grep` matches non-secret code identifiers, while config/password-line scans confirm zero credential remnants.
+
+---
+
+## 5. Proposed Remote Synchronization Commands (Pending Explicit Approval)
+
+Run only after you explicitly approve synchronizing `origin/master` (and after committing/syncing any doc updates you want included):
 
 ```powershell
-git clone --mirror https://github.com/rajatgupta57/ProcureFlow.git C:\Users\rajat\ProcureFlow-backup.git
+# 1. Confirm remote refs have not moved since backup
+git -C C:\Users\rajat\ProcureFlow ls-remote --heads origin
+git -C C:\Users\rajat\ProcureFlow ls-remote --tags origin
+
+# 2. Re-attach origin in the cleaned clone
+cd C:\Users\rajat\ProcureFlow-backups\2026-12-05\ProcureFlow-cleanup
+git remote add origin https://github.com/rajatgupta57/ProcureFlow.git
+
+# 3. Force-push rewritten history safely with lease
+git push --force-with-lease origin master
 ```
 
-Verify the backup has all refs (`git --git-dir C:\Users\rajat\ProcureFlow-backup.git show-ref`) and keep it until post-cleanup verification is complete.
-
----
-
-## 3. History Rewrite Procedure (`git filter-repo`)
-
-Install `git-filter-repo` (`pip install git-filter-repo` or OS package manager), then run on a **fresh clone** (not your primary working copy):
-
-1. Create a temporary local expressions file `C:\temp\replacements.txt` (do **not** save inside the repository) containing:
-   ```text
-   <REDACTED_OLD_DEV_PASSWORD>==>
-   ```
-   *(Replace `<REDACTED_OLD_DEV_PASSWORD>` with the literal string from commit `3edf55c:backend/src/main/resources/application.yaml` line 9, or replace the entire old line `password: ${DB_PASSWORD:...}` with `password: ${DB_PASSWORD}`.)*
-2. Clone fresh and run `git filter-repo`:
-   ```powershell
-   git clone --no-local C:\Users\rajat\ProcureFlow C:\Users\rajat\ProcureFlow-clean
-   cd C:\Users\rajat\ProcureFlow-clean
-   git filter-repo --path backend/src/main/resources/application.yaml --replace-text C:\temp\replacements.txt
-   ```
-   *(Or run `--replace-text C:\temp\replacements.txt` across all paths so every historical blob containing that string is scrubbed.)*
-3. Immediately delete `C:\temp\replacements.txt`.
-
----
-
-## 4. Post-Cleanup Verification
-
-Verify zero occurrences remain across all commits and refs:
-
-```powershell
-git log --all -S "<REDACTED_OLD_DEV_PASSWORD>" --oneline
-git grep "<REDACTED_OLD_DEV_PASSWORD>" $(git rev-list --all)
-```
-
-Both commands must return **empty output**. Also run `.\backend\mvnw.cmd -f backend\pom.xml test` and `npm --prefix frontend run test` to confirm HEAD is unchanged.
-
----
-
-## 5. Coordinated Remote Synchronization
-
-1. Re-attach `origin` (which `git filter-repo` removes as a safety guard):
-   ```powershell
-   git remote add origin https://github.com/rajatgupta57/ProcureFlow.git
-   ```
-2. Force-push rewritten history (coordinate with any collaborators first):
-   ```powershell
-   git push --force-with-lease origin master
-   ```
-3. **GitHub Cache Note:** GitHub may cache old commit views by SHA for a period after force-pushing; if making the repository public after a rewrite, contact GitHub Support to purge cached views if needed, and rotate any credential that ever appeared in history.
-
----
-
-## 6. Credential Rotation & Rollback
-
-- **Rotation Checklist:** Ensure your local/staging PostgreSQL password, `JWT_SECRET`, and `GEMINI_API_KEY` are unique and never match any historical development value.
-- **Rollback:** If anything goes wrong during the rewrite, restore from `C:\Users\rajat\ProcureFlow-backup.git`.
+### Rollback & Credential Rotation
+- **Rollback:** Restore from `C:\Users\rajat\ProcureFlow-backups\2026-12-05\ProcureFlow-mirror-backup.git`.
+- **Credential Rotation:** Ensure local, staging, and production PostgreSQL passwords, `JWT_SECRET`, and `GEMINI_API_KEY` never reuse any historical development value.
