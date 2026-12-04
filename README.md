@@ -1,5 +1,9 @@
 <p align="left">
-  <img src="frontend/public/branding/procureflow-logo-light.svg" alt="ProcureFlow" height="44" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="frontend/public/branding/procureflow-logo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="frontend/public/branding/procureflow-logo-light.svg" />
+    <img src="frontend/public/branding/procureflow-logo-light.svg" alt="ProcureFlow" height="44" />
+  </picture>
 </p>
 
 # ProcureFlow
@@ -273,6 +277,8 @@ ProcureFlow/
 - [System Architecture](docs/architecture.md)
 - [Software Requirements & Status Matrix](docs/requirements.md)
 - [Database Design (V1–V15)](docs/database-design.md)
+- [Cloud Deployment Guide](docs/deployment-guide.md)
+- [Git History Security Audit & Cleanup Plan](docs/git-history-cleanup.md)
 - [Step-by-Step Demo & Troubleshooting Guide](docs/demo-guide.md)
 - [Resume Project Entry](docs/resume-project-entry.md)
 - [Interview Preparation & Q&A](docs/interview-preparation.md)
