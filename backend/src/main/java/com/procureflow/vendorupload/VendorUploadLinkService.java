@@ -4,6 +4,7 @@ import com.procureflow.audit.AuditAction;
 import com.procureflow.audit.AuditService;
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
+import com.procureflow.invoice.InvoiceRepository;
 import com.procureflow.invoice.InvoiceService;
 import com.procureflow.invoice.dto.InvoiceRequest;
 import com.procureflow.invoice.dto.InvoiceResponse;
@@ -13,6 +14,7 @@ import com.procureflow.purchaseorder.PurchaseOrderRepository;
 import com.procureflow.purchaseorder.PurchaseOrderStatus;
 import com.procureflow.purchaseorder.exception.PurchaseOrderNotFoundException;
 import com.procureflow.vendorupload.dto.VendorInvoiceSubmission;
+import com.procureflow.vendorupload.dto.VendorSubmittedInvoiceSummary;
 import com.procureflow.vendorupload.dto.VendorUploadLinkResponse;
 import com.procureflow.vendorupload.dto.VendorUploadLinkStatus;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +23,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -36,12 +39,14 @@ public class VendorUploadLinkService {
     private final PurchaseOrderRepository purchaseOrders;
     private final EmployeeRepository employees;
     private final InvoiceService invoices;
+    private final InvoiceRepository invoiceRepository;
     private final AuditService audit;
 
     public VendorUploadLinkService(VendorUploadLinkRepository links, PurchaseOrderRepository purchaseOrders,
-            EmployeeRepository employees, InvoiceService invoices, AuditService audit) {
+            EmployeeRepository employees, InvoiceService invoices, InvoiceRepository invoiceRepository,
+            AuditService audit) {
         this.links = links; this.purchaseOrders = purchaseOrders; this.employees = employees;
-        this.invoices = invoices; this.audit = audit;
+        this.invoices = invoices; this.invoiceRepository = invoiceRepository; this.audit = audit;
     }
 
     @Transactional
@@ -87,7 +92,19 @@ public class VendorUploadLinkService {
         VendorUploadLink link = resolve(token);
         PurchaseOrder po = purchaseOrders.findById(link.getPurchaseOrderId()).orElseThrow(this::invalidToken);
         ensurePublicEligible(link, po);
-        return new VendorUploadLinkStatus(po.getId(), "ACTIVE", link.getExpiresAt());
+        List<VendorSubmittedInvoiceSummary> priorInvoices = invoiceRepository
+                .findAllByPurchaseOrder_IdOrderByCreatedAtDesc(po.getId())
+                .stream()
+                .map(VendorSubmittedInvoiceSummary::from)
+                .toList();
+        return new VendorUploadLinkStatus(
+                po.getId(),
+                "ACTIVE",
+                link.getExpiresAt(),
+                po.getPoNumber(),
+                po.getVendorName(),
+                po.getTotalAmount(),
+                priorInvoices);
     }
 
     @Transactional

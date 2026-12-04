@@ -184,16 +184,56 @@ class SecurityEndpointsIntegrationTest {
         String rawToken = uploadLinks.generate(finance.getId(), order.getId(), false).uploadUrl().substring(
                 "/api/v1/vendor-upload/".length());
 
-        mvc.perform(get("/api/v1/vendor-upload/" + rawToken)).andExpect(status().isOk());
+        // Before any invoice is uploaded: metadata present and priorInvoices is empty
+        mvc.perform(get("/api/v1/vendor-upload/" + rawToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.purchaseOrderId").value(order.getId().toString()))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.poNumber").value(order.getPoNumber()))
+                .andExpect(jsonPath("$.vendorName").value(vendor.getCompanyName()))
+                .andExpect(jsonPath("$.poTotalAmount").value(10.0))
+                .andExpect(jsonPath("$.priorInvoices").isArray())
+                .andExpect(jsonPath("$.priorInvoices").isEmpty())
+                .andExpect(jsonPath("$.createdById").doesNotExist())
+                .andExpect(jsonPath("$.purchaseRequestId").doesNotExist());
+
+        String invoiceNum = "V-" + UUID.randomUUID();
         var invoice = new MockMultipartFile("invoice", "invoice", "application/json",
-                mapper.writeValueAsBytes(Map.of("invoiceNumber", "V-" + UUID.randomUUID(), "invoiceDate",
+                mapper.writeValueAsBytes(Map.of("invoiceNumber", invoiceNum, "invoiceDate",
                         LocalDate.now().toString(), "invoiceAmount", "10.00")));
         var pdf = new MockMultipartFile("file", "invoice.pdf", "application/pdf",
                 "%PDF-test".getBytes(StandardCharsets.US_ASCII));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(
                         "/api/v1/vendor-upload/" + rawToken).file(invoice).file(pdf))
                 .andExpect(status().isCreated());
-        mvc.perform(get("/api/v1/vendor-upload/" + "A".repeat(43))).andExpect(status().isBadRequest());
+
+        // After upload: priorInvoices contains only the 4 approved summary fields
+        mvc.perform(get("/api/v1/vendor-upload/" + rawToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.priorInvoices.length()").value(1))
+                .andExpect(jsonPath("$.priorInvoices[0].invoiceNumber").value(invoiceNum))
+                .andExpect(jsonPath("$.priorInvoices[0].invoiceDate").value(LocalDate.now().toString()))
+                .andExpect(jsonPath("$.priorInvoices[0].invoiceAmount").value(10.0))
+                .andExpect(jsonPath("$.priorInvoices[0].status").value("RECEIVED"))
+                .andExpect(jsonPath("$.priorInvoices[0].id").doesNotExist())
+                .andExpect(jsonPath("$.priorInvoices[0].vendorId").doesNotExist())
+                .andExpect(jsonPath("$.priorInvoices[0].fileReference").doesNotExist())
+                .andExpect(jsonPath("$.priorInvoices[0].paymentStatus").doesNotExist());
+
+        // Unknown, malformed, and revoked tokens all return the uniform 400 error without metadata
+        mvc.perform(get("/api/v1/vendor-upload/" + "A".repeat(43)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("This upload link is invalid or unavailable"))
+                .andExpect(jsonPath("$.poNumber").doesNotExist());
+        mvc.perform(get("/api/v1/vendor-upload/malformed-token"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("This upload link is invalid or unavailable"));
+
+        uploadLinks.revoke(finance.getId(), order.getId());
+        mvc.perform(get("/api/v1/vendor-upload/" + rawToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("This upload link is invalid or unavailable"))
+                .andExpect(jsonPath("$.poNumber").doesNotExist());
     }
 
     @Test

@@ -7,6 +7,8 @@ import static org.mockito.Mockito.*;
 import com.procureflow.audit.AuditService;
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
+import com.procureflow.invoice.Invoice;
+import com.procureflow.invoice.InvoiceRepository;
 import com.procureflow.invoice.InvoiceService;
 import com.procureflow.invoice.InvoiceStatus;
 import com.procureflow.invoice.dto.InvoiceResponse;
@@ -31,13 +33,14 @@ class VendorUploadLinkServiceTest {
     @Mock PurchaseOrderRepository purchaseOrders;
     @Mock EmployeeRepository employees;
     @Mock InvoiceService invoices;
+    @Mock InvoiceRepository invoiceRepository;
     @Mock AuditService audit;
     VendorUploadLinkService service;
     UUID finance = UUID.randomUUID(), poId = UUID.randomUUID();
     PurchaseOrder po;
 
     @BeforeEach void setup() {
-        service = new VendorUploadLinkService(links, purchaseOrders, employees, invoices, audit);
+        service = new VendorUploadLinkService(links, purchaseOrders, employees, invoices, invoiceRepository, audit);
         po = mock(PurchaseOrder.class);
     }
 
@@ -90,8 +93,23 @@ class VendorUploadLinkServiceTest {
         when(purchaseOrders.findByIdForUpdate(poId)).thenReturn(Optional.of(po));
         when(po.getStatus()).thenReturn(PurchaseOrderStatus.SENT);
         when(po.getId()).thenReturn(poId);
+        when(po.getPoNumber()).thenReturn("PO-2026-000123");
+        when(po.getVendorName()).thenReturn("Acme Supplies");
+        when(po.getTotalAmount()).thenReturn(new java.math.BigDecimal("1500.00"));
+        Invoice prior = mock(Invoice.class);
+        when(prior.getInvoiceNumber()).thenReturn("INV-PRIOR-1");
+        when(prior.getInvoiceDate()).thenReturn(java.time.LocalDate.of(2026, 12, 1));
+        when(prior.getInvoiceAmount()).thenReturn(new java.math.BigDecimal("500.00"));
+        when(prior.getStatus()).thenReturn(InvoiceStatus.VERIFIED);
+        when(invoiceRepository.findAllByPurchaseOrder_IdOrderByCreatedAtDesc(poId)).thenReturn(java.util.List.of(prior));
         var valid = service.validate(token);
         assertEquals("ACTIVE", valid.status());
+        assertEquals("PO-2026-000123", valid.poNumber());
+        assertEquals("Acme Supplies", valid.vendorName());
+        assertEquals(new java.math.BigDecimal("1500.00"), valid.poTotalAmount());
+        assertEquals(1, valid.priorInvoices().size());
+        assertEquals("INV-PRIOR-1", valid.priorInvoices().getFirst().invoiceNumber());
+        assertEquals(InvoiceStatus.VERIFIED, valid.priorInvoices().getFirst().status());
 
         UUID invoiceId = UUID.randomUUID();
         when(invoices.registerFromVendorLink(any(), eq(poId), any(), any())).thenReturn(
