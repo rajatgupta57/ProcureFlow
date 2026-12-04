@@ -74,10 +74,21 @@ export interface VendorUploadLinkResponse {
   uploadUrl: string;
 }
 
+export interface VendorSubmittedInvoiceSummary {
+  invoiceNumber: string;
+  invoiceDate: string;
+  invoiceAmount: number;
+  status: InvoiceStatus;
+}
+
 export interface VendorUploadLinkStatus {
   purchaseOrderId: string;
   status: string;
   expiresAt: string | null;
+  poNumber?: string | null;
+  vendorName?: string | null;
+  poTotalAmount?: number | null;
+  priorInvoices?: VendorSubmittedInvoiceSummary[];
 }
 
 export interface InvoiceRequest {

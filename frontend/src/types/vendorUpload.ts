@@ -1,6 +1,6 @@
-import type { InvoiceResponse, VendorUploadLinkStatus } from './finance';
+import type { InvoiceResponse, VendorSubmittedInvoiceSummary, VendorUploadLinkStatus } from './finance';
 
-export type { InvoiceResponse, VendorUploadLinkStatus };
+export type { InvoiceResponse, VendorSubmittedInvoiceSummary, VendorUploadLinkStatus };
 
 export interface VendorInvoiceSubmission {
   invoiceNumber: string;

@@ -24,20 +24,14 @@ export function AuditEventDetailsPage() {
   const location = useLocation();
   const stateEvent = (location.state as { event?: AuditEventResponse } | null)?.event ?? null;
 
-  const fallbackQuery = useQuery({
-    queryKey: ['auditor', 'audit-event-lookup', eventId],
-    queryFn: async () => {
-      const page = await auditService.search({ page: 0, size: 100 });
-      const found = page.items.find((item) => item.id === eventId);
-      if (!found) {
-        throw new ApiError(404, 'Not Found', 'Audit event not found in recent records.');
-      }
-      return found;
-    },
+  const eventQuery = useQuery({
+    queryKey: ['auditor', 'audit-event', eventId],
+    queryFn: () => auditService.getById(eventId!),
     enabled: Boolean(eventId && !stateEvent),
+    retry: false,
   });
 
-  const event = stateEvent ?? fallbackQuery.data ?? null;
+  const event = stateEvent ?? eventQuery.data ?? null;
   const parsed = event ? parseDetails(event.details) : null;
 
   const hasObjectSnapshot = Boolean(parsed && ('previous' in parsed || 'new' in parsed));
@@ -59,16 +53,17 @@ export function AuditEventDetailsPage() {
         </span>
       </div>
 
-      {!stateEvent && fallbackQuery.isLoading && <DashboardLoadingState label="Loading audit event..." />}
+      {!stateEvent && eventQuery.isLoading && <DashboardLoadingState label="Loading audit event..." />}
 
-      {!stateEvent && fallbackQuery.isError && (
+      {!stateEvent && eventQuery.isError && (
         <DashboardErrorState
           title="Audit event unavailable"
           message={
-            fallbackQuery.error instanceof ApiError
-              ? fallbackQuery.error.message
+            eventQuery.error instanceof ApiError
+              ? eventQuery.error.message
               : 'Unable to load audit event.'
           }
+          onRetry={() => eventQuery.refetch()}
         />
       )}
 

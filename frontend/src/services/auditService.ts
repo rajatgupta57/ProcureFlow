@@ -1,7 +1,13 @@
 import { apiClient } from './apiClient';
 import type { AuditEventFilters, AuditEventPageResponse } from '../types/audit';
+import type { AuditEventResponse } from '../types/dashboard';
 
 export const auditService = {
+  async getById(id: string): Promise<AuditEventResponse> {
+    const { data } = await apiClient.get<AuditEventResponse>(`/api/v1/audit-events/${id}`);
+    return data;
+  },
+
   async search(filters: AuditEventFilters): Promise<AuditEventPageResponse> {
     const params: Record<string, string | number> = {
       page: filters.page ?? 0,

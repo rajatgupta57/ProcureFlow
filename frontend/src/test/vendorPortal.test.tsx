@@ -34,11 +34,15 @@ describe('Public Vendor Portal', () => {
     vi.restoreAllMocks();
   });
 
-  it('displays PO context for valid token without requiring login', async () => {
+  it('displays PO metadata and empty prior invoices state without requiring login', async () => {
     vi.spyOn(vendorUploadService, 'validateLink').mockResolvedValue({
       purchaseOrderId: PO_ID,
       status: 'ACTIVE',
       expiresAt: '2026-12-31T00:00:00Z',
+      poNumber: 'PO-2026-000042',
+      vendorName: 'Acme Supplies',
+      poTotalAmount: 1500,
+      priorInvoices: [],
     });
 
     renderWithProviders(<AppRoutes />, {
@@ -46,7 +50,11 @@ describe('Public Vendor Portal', () => {
     });
 
     expect(await screen.findByRole('heading', { name: /submit vendor invoice/i })).toBeInTheDocument();
+    expect(screen.getByText('PO-2026-000042')).toBeInTheDocument();
+    expect(screen.getByText('Acme Supplies')).toBeInTheDocument();
+    expect(screen.getByText(/1,500\.00/)).toBeInTheDocument();
     expect(screen.getByText(PO_ID)).toBeInTheDocument();
+    expect(screen.getByText('No prior invoices submitted')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /sign out/i })).not.toBeInTheDocument();
   });
 
@@ -238,5 +246,69 @@ describe('Public Vendor Portal', () => {
         expect.any(Function),
       ),
     );
+  });
+
+  it('renders prior invoice summaries and refreshes metadata after upload', async () => {
+    const user = userEvent.setup();
+    const validateSpy = vi
+      .spyOn(vendorUploadService, 'validateLink')
+      .mockResolvedValueOnce({
+        purchaseOrderId: PO_ID,
+        status: 'ACTIVE',
+        expiresAt: '2026-12-31T00:00:00Z',
+        poNumber: 'PO-2026-000042',
+        vendorName: 'Acme Supplies',
+        poTotalAmount: 2000,
+        priorInvoices: [
+          {
+            invoiceNumber: 'INV-PRIOR-01',
+            invoiceDate: '2026-12-01',
+            invoiceAmount: 800,
+            status: 'VERIFIED',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        purchaseOrderId: PO_ID,
+        status: 'ACTIVE',
+        expiresAt: '2026-12-31T00:00:00Z',
+        poNumber: 'PO-2026-000042',
+        vendorName: 'Acme Supplies',
+        poTotalAmount: 2000,
+        priorInvoices: [
+          {
+            invoiceNumber: 'INV-NEW-02',
+            invoiceDate: '2026-12-02',
+            invoiceAmount: 400,
+            status: 'RECEIVED',
+          },
+          {
+            invoiceNumber: 'INV-PRIOR-01',
+            invoiceDate: '2026-12-01',
+            invoiceAmount: 800,
+            status: 'VERIFIED',
+          },
+        ],
+      });
+    vi.spyOn(vendorUploadService, 'uploadInvoice').mockResolvedValue(sampleUploadedInvoice('INV-NEW-02'));
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/vendor-upload/${VALID_TOKEN}`],
+    });
+
+    expect(await screen.findByText('INV-PRIOR-01')).toBeInTheDocument();
+    expect(screen.getByText('Verified')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/invoice number/i), 'INV-NEW-02');
+    const amt = screen.getByLabelText(/invoice amount/i);
+    await user.clear(amt);
+    await user.type(amt, '400');
+    const pdf = new File(['%PDF-1.4 new'], 'new.pdf', { type: 'application/pdf' });
+    await user.upload(screen.getByLabelText(/invoice pdf document/i), pdf);
+    await user.click(screen.getByRole('button', { name: /submit invoice/i }));
+
+    await waitFor(() => expect(validateSpy).toHaveBeenCalledTimes(2));
+    expect(await screen.findAllByText('INV-NEW-02')).not.toHaveLength(0);
+    expect(screen.getAllByText('Received').length).toBeGreaterThanOrEqual(1);
   });
 });

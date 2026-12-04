@@ -99,16 +99,9 @@ describe('Auditor Portal', () => {
     expect(await screen.findByText('From date cannot be after To date.')).toBeInTheDocument();
   });
 
-  it('inspects audit event details with before/after snapshot and read-only badge', async () => {
+  it('inspects audit event details directly by ID with before/after snapshot and read-only badge', async () => {
     const event = sampleAuditEvent();
-    vi.spyOn(auditService, 'search').mockResolvedValue({
-      items: [event],
-      page: 0,
-      size: 20,
-      totalElements: 1,
-      totalPages: 1,
-      last: true,
-    });
+    const getByIdSpy = vi.spyOn(auditService, 'getById').mockResolvedValue(event);
 
     renderWithProviders(<AppRoutes />, {
       initialEntries: [`/auditor/audit-events/${event.id}`],
@@ -116,10 +109,26 @@ describe('Auditor Portal', () => {
     });
 
     expect(await screen.findByText('Before / After Snapshot')).toBeInTheDocument();
+    expect(getByIdSpy).toHaveBeenCalledWith(event.id);
     expect(screen.getByText('Read-only Record')).toBeInTheDocument();
     expect(screen.getAllByText(/"CREATED"/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/"SENT"/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/"\[REDACTED\]"/)).toBeInTheDocument();
+  });
+
+  it('renders 404 error state when audit event is not found', async () => {
+    const missingId = '99999999-9999-9999-9999-999999999999';
+    vi.spyOn(auditService, 'getById').mockRejectedValue(
+      new ApiError(404, 'Audit Event Not Found', `Audit event not found: ${missingId}`),
+    );
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/auditor/audit-events/${missingId}`],
+      token: createTestJwt('AUDITOR'),
+    });
+
+    expect(await screen.findByText('Audit event unavailable')).toBeInTheDocument();
+    expect(screen.getByText(`Audit event not found: ${missingId}`)).toBeInTheDocument();
   });
 
   it('blocks non-auditor roles and renders error state on failure', async () => {

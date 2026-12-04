@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   CheckCircle2,
@@ -14,7 +14,7 @@ import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useParams } from 'react-router-dom';
 import { z } from 'zod';
-import { DashboardLoadingState } from '../../components/common/StatePanels';
+import { DashboardLoadingState, EmptyState } from '../../components/common/StatePanels';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { formatCurrencyInr, formatDate, formatDateTime } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
@@ -40,6 +40,7 @@ type SubmissionValues = z.infer<typeof submissionSchema>;
 
 export function VendorUploadPage() {
   const { token = '' } = useParams<{ token: string }>();
+  const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -102,6 +103,7 @@ export function VendorUploadPage() {
         invoiceAmount: 0,
         taxAmount: undefined,
       });
+      queryClient.invalidateQueries({ queryKey: ['vendor-upload-link', token] });
     },
     onError: () => {
       setUploadProgress(null);
@@ -199,14 +201,34 @@ export function VendorUploadPage() {
                 <StatusBadge status={linkQuery.data.status} />
               </div>
 
-              <dl className="mt-5 grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 text-xs sm:grid-cols-2">
+              <dl className="mt-5 grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <dt className="font-medium text-slate-500">Purchase Order Reference</dt>
-                  <dd className="mt-1 font-mono text-slate-900">{linkQuery.data.purchaseOrderId}</dd>
+                  <dt className="font-medium text-slate-500">Purchase Order</dt>
+                  <dd className="mt-1 font-mono font-semibold text-slate-900">
+                    {linkQuery.data.poNumber ?? '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-slate-500">Vendor</dt>
+                  <dd className="mt-1 font-medium text-slate-900">
+                    {linkQuery.data.vendorName ?? '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-slate-500">PO Total Amount</dt>
+                  <dd className="mt-1 font-semibold text-slate-900">
+                    {linkQuery.data.poTotalAmount !== null && linkQuery.data.poTotalAmount !== undefined
+                      ? formatCurrencyInr(linkQuery.data.poTotalAmount)
+                      : '—'}
+                  </dd>
                 </div>
                 <div>
                   <dt className="font-medium text-slate-500">Link Expires</dt>
                   <dd className="mt-1 text-slate-800">{formatDateTime(linkQuery.data.expiresAt)}</dd>
+                </div>
+                <div className="sm:col-span-2 lg:col-span-4">
+                  <dt className="font-medium text-slate-500">Purchase Order Reference</dt>
+                  <dd className="mt-1 font-mono text-slate-700">{linkQuery.data.purchaseOrderId}</dd>
                 </div>
               </dl>
             </section>
@@ -406,6 +428,47 @@ export function VendorUploadPage() {
                 </button>
               </div>
             </form>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+              <h2 className="text-sm font-semibold text-slate-900">Prior Invoices for This Purchase Order</h2>
+              <div className="mt-3">
+                {(linkQuery.data.priorInvoices ?? []).length === 0 ? (
+                  <EmptyState
+                    title="No prior invoices submitted"
+                    description="Invoices submitted against this purchase order will appear here."
+                  />
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                      <thead>
+                        <tr className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+                          <th className="py-2 pr-4">Invoice #</th>
+                          <th className="py-2 pr-4">Invoice Date</th>
+                          <th className="py-2 pr-4">Status</th>
+                          <th className="py-2 text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {(linkQuery.data.priorInvoices ?? []).map((inv) => (
+                          <tr key={`${inv.invoiceNumber}-${inv.invoiceDate}`}>
+                            <td className="py-2.5 pr-4 font-mono text-xs font-medium text-slate-900">
+                              {inv.invoiceNumber}
+                            </td>
+                            <td className="py-2.5 pr-4 text-xs text-slate-600">{formatDate(inv.invoiceDate)}</td>
+                            <td className="py-2.5 pr-4">
+                              <StatusBadge status={inv.status} />
+                            </td>
+                            <td className="py-2.5 text-right font-medium text-slate-900">
+                              {formatCurrencyInr(inv.invoiceAmount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </section>
 
             {submittedInvoices.length > 0 && (
               <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
