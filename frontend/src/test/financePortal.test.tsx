@@ -665,4 +665,102 @@ describe('Finance Portal', () => {
     await waitFor(() => expect(revokeSpy).toHaveBeenCalledWith(sentPo.id));
     expect(await screen.findByText(/vendor upload link revoked/i)).toBeInTheDocument();
   });
+
+  it('displays replacement PO controls only for cancelled POs and submits replacesPurchaseOrderId', async () => {
+    const user = userEvent.setup();
+    const cancelledPo = samplePo({
+      id: '55555555-5555-5555-5555-555555555551',
+      poNumber: 'PO-2026-000010',
+      status: 'CANCELLED',
+    });
+    const activePo = samplePo({
+      id: '55555555-5555-5555-5555-555555555552',
+      poNumber: 'PO-2026-000011',
+      status: 'SENT',
+      replacesPurchaseOrderId: cancelledPo.id,
+      replacesPoNumber: cancelledPo.poNumber,
+    });
+
+    vi.spyOn(financeService, 'getPurchaseOrder').mockResolvedValueOnce(activePo);
+    vi.spyOn(financeService, 'getUploadLinkStatus').mockResolvedValue({
+      purchaseOrderId: activePo.id,
+      status: 'NONE',
+      expiresAt: null,
+    });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/finance/purchase-orders/${activePo.id}`],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText('PO-2026-000011')).toBeInTheDocument();
+    expect(screen.getByText(/replaces cancelled po:/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'PO-2026-000010' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /create replacement po/i })).not.toBeInTheDocument();
+
+    // Cancelled PO shows Create Replacement PO CTA and CreatePurchaseOrderPage submits replacesPurchaseOrderId
+    vi.spyOn(financeService, 'listVendors').mockResolvedValue([sampleVendor]);
+    vi.spyOn(financeService, 'listPurchaseRequests').mockResolvedValue({
+      content: [
+        {
+          id: cancelledPo.purchaseRequestId,
+          requestNumber: cancelledPo.requestNumber,
+          title: 'Laptops',
+          description: 'Team laptops',
+          vendorId: sampleVendor.id,
+          requestedById: '11111111-1111-1111-1111-111111111111',
+          assignedManagerId: '22222222-2222-2222-2222-222222222222',
+          requiredDate: '2026-12-20',
+          estimatedAmount: 1000,
+          status: 'APPROVED',
+          items: [
+            {
+              id: '77777777-7777-7777-7777-777777777777',
+              itemName: 'Laptop',
+              description: null,
+              quantity: 1,
+              estimatedUnitPrice: 1000,
+              estimatedLineTotal: 1000,
+            },
+          ],
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+      page: 0,
+      size: 100,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
+    vi.spyOn(financeService, 'listPurchaseOrders').mockResolvedValue({
+      content: [cancelledPo],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
+    const createPoSpy = vi.spyOn(financeService, 'createPurchaseOrder').mockResolvedValue(activePo);
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [
+        `/finance/purchase-orders/new?purchaseRequestId=${cancelledPo.purchaseRequestId}&replacesPoId=${cancelledPo.id}`,
+      ],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText(/Replacement Purchase Order/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Replaces Cancelled PO/i)).toHaveValue(cancelledPo.id);
+
+    await user.click(screen.getByRole('button', { name: /create purchase order/i }));
+    await waitFor(() =>
+      expect(createPoSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          purchaseRequestId: cancelledPo.purchaseRequestId,
+          replacesPurchaseOrderId: cancelledPo.id,
+        }),
+      ),
+    );
+  });
 });

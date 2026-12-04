@@ -142,6 +142,7 @@ public class InvoiceProcessingStateService {
     }
 
     private MatchResult match(Invoice invoice, PurchaseOrder po, UUID extractionId, InvoiceExtractionData d) {
+        BigDecimal tolerance = money.getRoundingTolerance();
         List<InvoiceDiscrepancy> out = new ArrayList<>();
         List<InvoiceExtractedItem> itemsToSave = new ArrayList<>();
 
@@ -166,7 +167,7 @@ public class InvoiceProcessingStateService {
 
         BigDecimal total = d.totalAmount();
         if (total != null) {
-            if (!money.matchesWithinTolerance(invoice.getInvoiceAmount(), total)) {
+            if (!money.matchesWithinTolerance(invoice.getInvoiceAmount(), total, tolerance)) {
                 out.add(new InvoiceDiscrepancy(invoice.getId(), "INVOICE_AMOUNT_MISMATCH",
                         invoice.getInvoiceAmount().toPlainString(), total.toPlainString(),
                         "Extracted invoice total differs from the registered invoice amount"));
@@ -189,8 +190,8 @@ public class InvoiceProcessingStateService {
         } else {
             BigDecimal priorTax = nonNullZero(extractions.sumExtractedTaxesForPo(po.getId(), invoice.getId()));
             BigDecimal cumulativeTax = priorTax.add(d.taxAmount());
-            if (total != null && money.matchesWithinTolerance(po.getTotalAmount(), total) && priorTax.signum() == 0) {
-                if (!money.matchesWithinTolerance(po.getTaxAmount(), d.taxAmount())) {
+            if (total != null && money.matchesWithinTolerance(po.getTotalAmount(), total, tolerance) && priorTax.signum() == 0) {
+                if (!money.matchesWithinTolerance(po.getTaxAmount(), d.taxAmount(), tolerance)) {
                     out.add(new InvoiceDiscrepancy(invoice.getId(), "TAX_MISMATCH",
                             po.getTaxAmount().toPlainString(), d.taxAmount().toPlainString(),
                             "Invoice tax differs from PO tax"));
@@ -245,7 +246,7 @@ public class InvoiceProcessingStateService {
                             "Invoice quantity exceeds remaining unbilled PO quantity"));
                 }
 
-                if (!money.matchesWithinTolerance(match.getUnitPrice(), item.unitPrice())) {
+                if (!money.matchesWithinTolerance(match.getUnitPrice(), item.unitPrice(), tolerance)) {
                     out.add(new InvoiceDiscrepancy(invoice.getId(), "PRICE_VARIANCE",
                             match.getUnitPrice().toPlainString(), item.unitPrice().toPlainString(),
                             "Invoice unit price differs from PO"));
@@ -261,7 +262,7 @@ public class InvoiceProcessingStateService {
                 if (item.lineTotal() == null) {
                     out.add(new InvoiceDiscrepancy(invoice.getId(), "UNVERIFIABLE_LINE_TOTAL",
                             expectedLineTotal.toPlainString(), null, "Invoice line total is missing"));
-                } else if (!money.matchesWithinTolerance(expectedLineTotal, item.lineTotal())) {
+                } else if (!money.matchesWithinTolerance(expectedLineTotal, item.lineTotal(), tolerance)) {
                     out.add(new InvoiceDiscrepancy(invoice.getId(), "LINE_TOTAL_MISMATCH",
                             expectedLineTotal.toPlainString(), item.lineTotal().toPlainString(),
                             "Invoice line total differs from expected line amount"));

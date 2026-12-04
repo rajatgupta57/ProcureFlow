@@ -101,7 +101,8 @@ class PurchaseOrderServiceTest {
         verify(orderRepository, never()).saveAndFlush(any());
 
         approvedRequest.approve();
-        when(orderRepository.existsByPurchaseRequest_Id(requestId)).thenReturn(true);
+        when(orderRepository.existsByPurchaseRequest_IdAndStatusNot(requestId, PurchaseOrderStatus.CANCELLED))
+                .thenReturn(true);
         assertThrows(PurchaseOrderStateException.class, () -> service.create(financeId, validRequest()));
         verify(orderRepository, never()).nextPurchaseOrderNumber();
     }
@@ -114,7 +115,8 @@ class PurchaseOrderServiceTest {
         assertThrows(PurchaseRequestNotFoundException.class, () -> service.create(financeId, validRequest()));
 
         stubRequest();
-        when(orderRepository.existsByPurchaseRequest_Id(requestId)).thenReturn(false);
+        when(orderRepository.existsByPurchaseRequest_IdAndStatusNot(requestId, PurchaseOrderStatus.CANCELLED))
+                .thenReturn(false);
         when(vendorRepository.findById(vendorId)).thenReturn(Optional.empty());
         assertThrows(VendorNotFoundException.class, () -> service.create(financeId, validRequest()));
     }
@@ -122,7 +124,8 @@ class PurchaseOrderServiceTest {
     @Test
     void rejectsInactiveVendorAndInvalidFinanceUser() {
         stubRequest();
-        when(orderRepository.existsByPurchaseRequest_Id(requestId)).thenReturn(false);
+        when(orderRepository.existsByPurchaseRequest_IdAndStatusNot(requestId, PurchaseOrderStatus.CANCELLED))
+                .thenReturn(false);
         Vendor inactiveVendor = new Vendor(UUID.randomUUID(), "Inactive", null,
                 "inactive@example.com", null, null, null, null, null, null);
         inactiveVendor.deactivate();
@@ -151,6 +154,7 @@ class PurchaseOrderServiceTest {
                 new BigDecimal("180.00"), new BigDecimal("1180.00"))), new BigDecimal("1000.00"),
                 new BigDecimal("180.00"), new BigDecimal("1180.00"));
         when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdForUpdate(order.getId())).thenReturn(Optional.of(order));
         when(orderRepository.findByPoNumber(order.getPoNumber())).thenReturn(Optional.of(order));
         when(orderRepository.search(any(), any(), any(), any()))
                 .thenReturn(new PageImpl<>(List.of(order), PageRequest.of(0, 10), 1));
@@ -171,7 +175,9 @@ class PurchaseOrderServiceTest {
 
     private void stubCreateInputs() {
         stubRequest();
-        when(orderRepository.existsByPurchaseRequest_Id(requestId)).thenReturn(false);
+        org.mockito.Mockito.lenient()
+                .when(orderRepository.existsByPurchaseRequest_IdAndStatusNot(requestId, PurchaseOrderStatus.CANCELLED))
+                .thenReturn(false);
         org.mockito.Mockito.lenient().when(vendorRepository.findById(vendorId)).thenReturn(Optional.of(vendor));
     }
 

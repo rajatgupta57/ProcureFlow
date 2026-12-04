@@ -10,6 +10,7 @@ import {
   LogOut,
   Menu,
   Receipt,
+  Settings,
   Shield,
   ShieldCheck,
   Users,
@@ -45,6 +46,7 @@ const ROLE_NAV_ITEMS: Record<EmployeeRole, Array<{ label: string; to: string; ic
     { label: 'Overview', to: ROLE_DASHBOARD_PATHS.ADMIN, icon: LayoutDashboard },
     { label: 'Users & Roles', to: '/admin/users', icon: Users },
     { label: 'Vendors', to: '/admin/vendors', icon: Building2 },
+    { label: 'Settings', to: '/admin/settings', icon: Settings },
   ],
 };
 

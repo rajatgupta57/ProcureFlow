@@ -16,6 +16,15 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from Invoice i where i.id = :id")
     java.util.Optional<Invoice> findByIdForUpdate(@Param("id") UUID id);
+
+    @Query("select i.purchaseOrder.id from Invoice i where i.id = :id")
+    java.util.Optional<UUID> findPurchaseOrderIdById(@Param("id") UUID id);
+
+    @Query("select coalesce(sum(i.invoiceAmount), 0) from Invoice i where i.purchaseOrder.id = :poId and i.status = com.procureflow.invoice.InvoiceStatus.VERIFIED")
+    BigDecimal sumVerifiedInvoiceAmountsForPo(@Param("poId") UUID poId);
+
+    @Query("select count(i) from Invoice i where i.purchaseOrder.id = :poId and i.status = com.procureflow.invoice.InvoiceStatus.VERIFIED")
+    long countVerifiedInvoicesForPo(@Param("poId") UUID poId);
     @Query("select sum(i.invoiceAmount) from Invoice i where i.purchaseOrder.id = :poId")
     java.math.BigDecimal sumInvoiceAmountsForPo(@Param("poId") UUID poId);
     boolean existsByVendor_IdAndInvoiceNumber(UUID vendorId, String invoiceNumber);

@@ -27,6 +27,7 @@ export interface PurchaseOrderRequest {
   vendorId: string;
   orderDate: string;
   items: PurchaseOrderItemRequest[];
+  replacesPurchaseOrderId?: string;
 }
 
 export interface PurchaseOrderItemResponse {
@@ -56,6 +57,10 @@ export interface PurchaseOrderResponse {
   items: PurchaseOrderItemResponse[];
   createdAt: string;
   updatedAt: string;
+  replacesPurchaseOrderId?: string | null;
+  replacesPoNumber?: string | null;
+  replacedByPurchaseOrderId?: string | null;
+  replacedByPoNumber?: string | null;
 }
 
 export interface PurchaseOrderPageResponse {

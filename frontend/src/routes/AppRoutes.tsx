@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
 import { AdminDashboardPage } from '../features/admin/AdminDashboardPage';
 import { CreateUserPage } from '../features/admin/CreateUserPage';
+import { SystemSettingsPage } from '../features/admin/SystemSettingsPage';
 import { UserDetailsPage } from '../features/admin/UserDetailsPage';
 import { UsersListPage } from '../features/admin/UsersListPage';
 import { VendorDetailsPage } from '../features/admin/VendorDetailsPage';
@@ -96,6 +97,7 @@ export function AppRoutes() {
           <Route path="/admin/vendors/new" element={<VendorFormPage />} />
           <Route path="/admin/vendors/:vendorId" element={<VendorDetailsPage />} />
           <Route path="/admin/vendors/:vendorId/edit" element={<VendorFormPage />} />
+          <Route path="/admin/settings" element={<SystemSettingsPage />} />
         </Route>
       </Route>
 

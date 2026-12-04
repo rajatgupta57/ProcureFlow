@@ -19,6 +19,10 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
     Optional<PurchaseOrder> findByIdForUpdate(@Param("id") UUID id);
     Optional<PurchaseOrder> findByPoNumber(String poNumber);
     boolean existsByPurchaseRequest_Id(UUID purchaseRequestId);
+    boolean existsByPurchaseRequest_IdAndStatusNot(UUID purchaseRequestId, PurchaseOrderStatus status);
+    List<PurchaseOrder> findAllByPurchaseRequest_IdOrderByCreatedAtDesc(UUID purchaseRequestId);
+    Optional<PurchaseOrder> findFirstByReplacesPurchaseOrder_IdOrderByCreatedAtDesc(UUID replacedPurchaseOrderId);
+    boolean existsByReplacesPurchaseOrder_Id(UUID replacedPurchaseOrderId);
 
     @Query("select distinct po from PurchaseOrder po where "
             + "(:status is null or po.status = :status) and "

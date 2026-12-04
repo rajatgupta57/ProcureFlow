@@ -67,3 +67,20 @@ export interface VendorRequest {
   state?: string;
   pincode?: string;
 }
+
+export type SettingValueType = 'DECIMAL_INR' | 'STRING' | 'INTEGER' | 'BOOLEAN';
+
+export interface SystemSettingResponse {
+  key: string;
+  valueType: SettingValueType;
+  value: string | null;
+  numericValue: number | null;
+  description: string;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpdateSystemSettingRequest {
+  value: string;
+}

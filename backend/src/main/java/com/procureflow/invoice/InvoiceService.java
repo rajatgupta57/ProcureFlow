@@ -15,6 +15,7 @@ import com.procureflow.invoice.processing.InvoiceDiscrepancyRepository;
 import com.procureflow.invoice.processing.InvoiceExtraction;
 import com.procureflow.invoice.processing.InvoiceExtractionRepository;
 import com.procureflow.purchaseorder.PurchaseOrder;
+import com.procureflow.purchaseorder.PurchaseOrderLifecycleService;
 import com.procureflow.purchaseorder.PurchaseOrderRepository;
 import com.procureflow.purchaseorder.PurchaseOrderStatus;
 import com.procureflow.purchaseorder.exception.PurchaseOrderNotFoundException;
@@ -43,19 +44,28 @@ public class InvoiceService {
     private final AuditService audit;
     private final InvoiceExtractionRepository extractions;
     private final InvoiceDiscrepancyRepository discrepancies;
+    private final PurchaseOrderLifecycleService lifecycleService;
 
     public InvoiceService(InvoiceRepository invoices, PurchaseOrderRepository purchaseOrders,
             EmployeeRepository employees, FileStorageService storage, AuditService audit) {
-        this(invoices, purchaseOrders, employees, storage, audit, null, null);
+        this(invoices, purchaseOrders, employees, storage, audit, null, null, null);
+    }
+
+    public InvoiceService(InvoiceRepository invoices, PurchaseOrderRepository purchaseOrders,
+            EmployeeRepository employees, FileStorageService storage, AuditService audit,
+            InvoiceExtractionRepository extractions, InvoiceDiscrepancyRepository discrepancies) {
+        this(invoices, purchaseOrders, employees, storage, audit, extractions, discrepancies, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public InvoiceService(InvoiceRepository invoices, PurchaseOrderRepository purchaseOrders,
             EmployeeRepository employees, FileStorageService storage, AuditService audit,
-            InvoiceExtractionRepository extractions, InvoiceDiscrepancyRepository discrepancies) {
+            InvoiceExtractionRepository extractions, InvoiceDiscrepancyRepository discrepancies,
+            PurchaseOrderLifecycleService lifecycleService) {
         this.invoices = invoices; this.purchaseOrders = purchaseOrders;
         this.employees = employees; this.storage = storage; this.audit = audit;
         this.extractions = extractions; this.discrepancies = discrepancies;
+        this.lifecycleService = lifecycleService;
     }
 
     @Transactional
@@ -131,8 +141,27 @@ public class InvoiceService {
     public InvoiceResponse updateStatus(UUID financeUserId, UUID invoiceId, InvoiceStatus status) {
         if (!employees.existsByIdAndRoleAndActiveTrue(financeUserId, EmployeeRole.FINANCE))
             throw new InvoiceRuleException("An active Finance user is required to update invoice status");
-        Invoice invoice = requireInvoice(invoiceId);
+
+        PurchaseOrder lockedPo = null;
+        Invoice invoice;
+        if (lifecycleService != null) {
+            UUID poId = invoices.findPurchaseOrderIdById(invoiceId)
+                    .orElseThrow(() -> new InvoiceNotFoundException(invoiceId));
+            lockedPo = purchaseOrders.findByIdForUpdate(poId)
+                    .orElseThrow(() -> new PurchaseOrderNotFoundException(poId));
+            invoice = invoices.findByIdForUpdate(invoiceId)
+                    .orElseThrow(() -> new InvoiceNotFoundException(invoiceId));
+        } else {
+            invoice = requireInvoice(invoiceId);
+            lockedPo = invoice.getPurchaseOrderForProcessing();
+        }
+
         if (status == InvoiceStatus.VERIFIED) {
+            if (lockedPo != null && (lockedPo.getStatus() == PurchaseOrderStatus.CANCELLED
+                    || lockedPo.getStatus() == PurchaseOrderStatus.CREATED)) {
+                throw new InvoiceRuleException(
+                        "Cannot verify an invoice for a " + lockedPo.getStatus().name() + " purchase order");
+            }
             ensureReadyForVerification(invoiceId);
         }
         InvoiceStatus previous = invoice.getStatus();
@@ -141,6 +170,9 @@ public class InvoiceService {
         Invoice saved = invoices.saveAndFlush(invoice);
         audit.record(financeUserId, AuditAction.INVOICE_STATUS_CHANGED, "INVOICE", invoiceId,
                 java.util.Map.of("previousStatus", previous.name(), "newStatus", saved.getStatus().name()));
+        if (lifecycleService != null && (status == InvoiceStatus.VERIFIED || status == InvoiceStatus.REJECTED)) {
+            lifecycleService.recalculateForPurchaseOrder(lockedPo.getId(), financeUserId);
+        }
         return InvoiceResponse.from(saved);
     }
 

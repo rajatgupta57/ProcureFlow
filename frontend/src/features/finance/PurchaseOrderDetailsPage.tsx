@@ -124,27 +124,60 @@ export function PurchaseOrderDetailsPage() {
                   Vendor: <span className="font-medium text-slate-900">{poQuery.data.vendorName}</span> ·
                   Request: <span className="font-mono text-xs">{poQuery.data.requestNumber}</span>
                 </p>
+                {(poQuery.data.replacesPurchaseOrderId || poQuery.data.replacedByPurchaseOrderId) && (
+                  <p className="mt-1 text-xs text-slate-600">
+                    {poQuery.data.replacesPurchaseOrderId && (
+                      <span>
+                        Replaces cancelled PO:{' '}
+                        <Link
+                          to={`/finance/purchase-orders/${poQuery.data.replacesPurchaseOrderId}`}
+                          className="font-mono font-medium text-indigo-700 hover:underline"
+                        >
+                          {poQuery.data.replacesPoNumber ?? poQuery.data.replacesPurchaseOrderId}
+                        </Link>
+                      </span>
+                    )}
+                    {poQuery.data.replacesPurchaseOrderId && poQuery.data.replacedByPurchaseOrderId && ' · '}
+                    {poQuery.data.replacedByPurchaseOrderId && (
+                      <span>
+                        Replaced by:{' '}
+                        <Link
+                          to={`/finance/purchase-orders/${poQuery.data.replacedByPurchaseOrderId}`}
+                          className="font-mono font-medium text-indigo-700 hover:underline"
+                        >
+                          {poQuery.data.replacedByPoNumber ?? poQuery.data.replacedByPurchaseOrderId}
+                        </Link>
+                      </span>
+                    )}
+                  </p>
+                )}
               </div>
 
-              {NEXT_PO_STATUSES[poQuery.data.status].length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {NEXT_PO_STATUSES[poQuery.data.status].map((next) => (
-                    <button
-                      key={next}
-                      type="button"
-                      disabled={statusMutation.isPending}
-                      onClick={() => setPendingStatus(next)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                        next === 'CANCELLED'
-                          ? 'border border-red-300 bg-white text-red-700 hover:bg-red-50'
-                          : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                      }`}
-                    >
-                      Mark {next.replace('_', ' ')}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {poQuery.data.status === 'CANCELLED' && !poQuery.data.replacedByPurchaseOrderId && (
+                  <Link
+                    to={`/finance/purchase-orders/new?purchaseRequestId=${poQuery.data.purchaseRequestId}&replacesPoId=${poQuery.data.id}`}
+                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+                  >
+                    Create Replacement PO
+                  </Link>
+                )}
+                {NEXT_PO_STATUSES[poQuery.data.status].map((next) => (
+                  <button
+                    key={next}
+                    type="button"
+                    disabled={statusMutation.isPending}
+                    onClick={() => setPendingStatus(next)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+                      next === 'CANCELLED'
+                        ? 'border border-red-300 bg-white text-red-700 hover:bg-red-50'
+                        : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                    }`}
+                  >
+                    Mark {next.replace('_', ' ')}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <dl className="mt-6 grid grid-cols-1 gap-4 border-t border-slate-100 pt-5 text-sm sm:grid-cols-2 lg:grid-cols-4">

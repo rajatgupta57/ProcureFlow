@@ -33,8 +33,11 @@ public class PurchaseOrder {
     @Column(name = "po_number", nullable = false, unique = true, length = 50, updatable = false)
     private String poNumber;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "purchase_request_id", nullable = false, unique = true, updatable = false)
+    @JoinColumn(name = "purchase_request_id", nullable = false, updatable = false)
     private PurchaseRequest purchaseRequest;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "replaces_purchase_order_id", updatable = false)
+    private PurchaseOrder replacesPurchaseOrder;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "vendor_id", nullable = false, updatable = false)
     private Vendor vendor;
@@ -67,9 +70,17 @@ public class PurchaseOrder {
     public PurchaseOrder(UUID id, String poNumber, PurchaseRequest purchaseRequest, Vendor vendor,
             Employee createdBy, LocalDate orderDate, List<PurchaseOrderItemData> itemData,
             BigDecimal subtotal, BigDecimal taxAmount, BigDecimal totalAmount) {
+        this(id, poNumber, purchaseRequest, null, vendor, createdBy, orderDate, itemData, subtotal, taxAmount, totalAmount);
+    }
+
+    public PurchaseOrder(UUID id, String poNumber, PurchaseRequest purchaseRequest,
+            PurchaseOrder replacesPurchaseOrder, Vendor vendor,
+            Employee createdBy, LocalDate orderDate, List<PurchaseOrderItemData> itemData,
+            BigDecimal subtotal, BigDecimal taxAmount, BigDecimal totalAmount) {
         this.id = id;
         this.poNumber = poNumber;
         this.purchaseRequest = purchaseRequest;
+        this.replacesPurchaseOrder = replacesPurchaseOrder;
         this.vendor = vendor;
         this.createdBy = createdBy;
         this.orderDate = orderDate;
@@ -96,6 +107,18 @@ public class PurchaseOrder {
         this.status = nextStatus;
     }
 
+    public void applyLifecycleStatus(PurchaseOrderStatus nextStatus) {
+        if (this.status == PurchaseOrderStatus.CREATED || this.status == PurchaseOrderStatus.CANCELLED) {
+            throw new IllegalStateException("Cannot recalculate lifecycle status from " + this.status);
+        }
+        if (nextStatus != PurchaseOrderStatus.SENT
+                && nextStatus != PurchaseOrderStatus.PARTIALLY_BILLED
+                && nextStatus != PurchaseOrderStatus.COMPLETED) {
+            throw new IllegalStateException("Invalid lifecycle target status: " + nextStatus);
+        }
+        this.status = nextStatus;
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
@@ -110,6 +133,12 @@ public class PurchaseOrder {
     public String getPoNumber() { return poNumber; }
     public UUID getPurchaseRequestId() { return purchaseRequest.getId(); }
     public String getRequestNumber() { return purchaseRequest.getRequestNumber(); }
+    public UUID getReplacesPurchaseOrderId() {
+        return replacesPurchaseOrder == null ? null : replacesPurchaseOrder.getId();
+    }
+    public String getReplacesPoNumber() {
+        return replacesPurchaseOrder == null ? null : replacesPurchaseOrder.getPoNumber();
+    }
     public UUID getVendorId() { return vendor.getId(); }
     public Vendor getVendor() { return vendor; }
     public String getVendorName() { return vendor.getCompanyName(); }

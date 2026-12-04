@@ -69,9 +69,11 @@ public class PurchaseOrderService {
         if (purchaseRequest.getStatus() != PurchaseRequestStatus.APPROVED) {
             throw new PurchaseOrderStateException("A purchase order can only be created from an approved request");
         }
-        if (purchaseOrderRepository.existsByPurchaseRequest_Id(purchaseRequest.getId())) {
+        if (purchaseOrderRepository.existsByPurchaseRequest_IdAndStatusNot(
+                purchaseRequest.getId(), PurchaseOrderStatus.CANCELLED)) {
             throw new PurchaseOrderStateException("A purchase order already exists for this purchase request");
         }
+        PurchaseOrder replacesPo = resolveReplacedPurchaseOrder(purchaseRequest, request.replacesPurchaseOrderId());
         Vendor vendor = vendorRepository.findById(request.vendorId())
                 .orElseThrow(() -> new VendorNotFoundException(request.vendorId()));
         if (!vendor.isActive()) throw new InvalidPurchaseOrderException("The selected vendor is inactive");
@@ -88,21 +90,29 @@ public class PurchaseOrderService {
 
         long sequence = purchaseOrderRepository.nextPurchaseOrderNumber();
         String poNumber = "PO-%d-%06d".formatted(Year.now(ZoneOffset.UTC).getValue(), sequence);
-        PurchaseOrder order = new PurchaseOrder(UUID.randomUUID(), poNumber, purchaseRequest, vendor,
+        PurchaseOrder order = new PurchaseOrder(UUID.randomUUID(), poNumber, purchaseRequest, replacesPo, vendor,
                 creator, request.orderDate(), items, subtotal, taxAmount, total);
         PurchaseOrder saved = purchaseOrderRepository.saveAndFlush(order);
         audit.record(financeUserId, AuditAction.PURCHASE_ORDER_CREATED, "PURCHASE_ORDER", saved.getId(),
                 java.util.Map.of("poNumber", saved.getPoNumber(), "purchaseRequestId", purchaseRequest.getId(), "vendorId", vendor.getId(), "status", saved.getStatus().name(), "totalAmount", saved.getTotalAmount()));
-        return PurchaseOrderResponse.from(saved);
+        if (replacesPo != null) {
+            audit.record(financeUserId, AuditAction.PURCHASE_ORDER_REPLACED, "PURCHASE_ORDER", saved.getId(),
+                    java.util.Map.of(
+                            "poNumber", saved.getPoNumber(),
+                            "replacesPurchaseOrderId", replacesPo.getId(),
+                            "replacesPoNumber", replacesPo.getPoNumber(),
+                            "purchaseRequestId", purchaseRequest.getId()));
+        }
+        return toResponse(saved);
     }
 
     public PurchaseOrderResponse getById(UUID id) {
-        return purchaseOrderRepository.findById(id).map(PurchaseOrderResponse::from)
+        return purchaseOrderRepository.findById(id).map(this::toResponse)
                 .orElseThrow(() -> new PurchaseOrderNotFoundException(id));
     }
 
     public PurchaseOrderResponse getByNumber(String poNumber) {
-        return purchaseOrderRepository.findByPoNumber(poNumber).map(PurchaseOrderResponse::from)
+        return purchaseOrderRepository.findByPoNumber(poNumber).map(this::toResponse)
                 .orElseThrow(() -> new PurchaseOrderNotFoundException(poNumber));
     }
 
@@ -112,7 +122,7 @@ public class PurchaseOrderService {
         Page<PurchaseOrder> result = purchaseOrderRepository.search(status, vendorId, requestId,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
         return new PurchaseOrderPageResponse(result.getContent().stream()
-                .map(PurchaseOrderResponse::from).toList(), result.getNumber(), result.getSize(),
+                .map(this::toResponse).toList(), result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages(), result.isLast());
     }
 
@@ -120,7 +130,7 @@ public class PurchaseOrderService {
     public PurchaseOrderResponse updateStatus(UUID financeUserId, UUID orderId,
             PurchaseOrderStatus nextStatus) {
         requireFinance(financeUserId);
-        PurchaseOrder order = purchaseOrderRepository.findById(orderId)
+        PurchaseOrder order = purchaseOrderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new PurchaseOrderNotFoundException(orderId));
         PurchaseOrderStatus previous = order.getStatus();
         try {
@@ -131,7 +141,39 @@ public class PurchaseOrderService {
         PurchaseOrder saved = purchaseOrderRepository.saveAndFlush(order);
         audit.record(financeUserId, AuditAction.PURCHASE_ORDER_STATUS_CHANGED, "PURCHASE_ORDER", orderId,
                 java.util.Map.of("previousStatus", previous.name(), "newStatus", saved.getStatus().name()));
-        return PurchaseOrderResponse.from(saved);
+        return toResponse(saved);
+    }
+
+    private PurchaseOrder resolveReplacedPurchaseOrder(PurchaseRequest purchaseRequest, UUID replacesPurchaseOrderId) {
+        List<PurchaseOrder> priorOrders = purchaseOrderRepository
+                .findAllByPurchaseRequest_IdOrderByCreatedAtDesc(purchaseRequest.getId());
+        if (replacesPurchaseOrderId == null) {
+            if (!priorOrders.isEmpty()) {
+                throw new PurchaseOrderStateException(
+                        "A cancelled purchase order exists for this request; specify replacesPurchaseOrderId to create a replacement");
+            }
+            return null;
+        }
+        PurchaseOrder previousPo = purchaseOrderRepository.findByIdForUpdate(replacesPurchaseOrderId)
+                .orElseThrow(() -> new PurchaseOrderNotFoundException(replacesPurchaseOrderId));
+        if (!previousPo.getPurchaseRequestId().equals(purchaseRequest.getId())) {
+            throw new InvalidPurchaseOrderException(
+                    "Replacement purchase order must reference a cancelled PO from the same purchase request");
+        }
+        if (previousPo.getStatus() != PurchaseOrderStatus.CANCELLED) {
+            throw new PurchaseOrderStateException("Only a CANCELLED purchase order can be replaced");
+        }
+        if (purchaseOrderRepository.existsByReplacesPurchaseOrder_Id(previousPo.getId())) {
+            throw new PurchaseOrderStateException("This cancelled purchase order has already been replaced");
+        }
+        return previousPo;
+    }
+
+    private PurchaseOrderResponse toResponse(PurchaseOrder order) {
+        PurchaseOrder replacedBy = purchaseOrderRepository
+                .findFirstByReplacesPurchaseOrder_IdOrderByCreatedAtDesc(order.getId())
+                .orElse(null);
+        return PurchaseOrderResponse.from(order, replacedBy);
     }
 
     private Employee requireFinance(UUID financeUserId) {

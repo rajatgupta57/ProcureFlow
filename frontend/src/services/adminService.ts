@@ -2,6 +2,8 @@ import { apiClient } from './apiClient';
 import type {
   EmployeeResponse,
   EmployeeUpdateRequest,
+  SystemSettingResponse,
+  UpdateSystemSettingRequest,
   UpdateUserRoleRequest,
   UserDirectoryFilters,
   UserPageResponse,
@@ -81,6 +83,27 @@ export const adminService = {
 
   async deactivateVendor(id: string): Promise<VendorResponse> {
     const { data } = await apiClient.patch<VendorResponse>(`/api/v1/vendors/${id}/deactivate`);
+    return data;
+  },
+
+  async listSettings(): Promise<SystemSettingResponse[]> {
+    const { data } = await apiClient.get<SystemSettingResponse[]>('/api/v1/admin/settings');
+    return data;
+  },
+
+  async getSetting(key: string): Promise<SystemSettingResponse> {
+    const { data } = await apiClient.get<SystemSettingResponse>(`/api/v1/admin/settings/${key}`);
+    return data;
+  },
+
+  async updateSetting(
+    key: string,
+    payload: UpdateSystemSettingRequest,
+  ): Promise<SystemSettingResponse> {
+    const { data } = await apiClient.put<SystemSettingResponse>(
+      `/api/v1/admin/settings/${key}`,
+      payload,
+    );
     return data;
   },
 };

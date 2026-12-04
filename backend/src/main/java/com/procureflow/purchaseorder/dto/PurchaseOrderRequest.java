@@ -11,4 +11,11 @@ public record PurchaseOrderRequest(
         @NotNull UUID purchaseRequestId,
         @NotNull UUID vendorId,
         @NotNull LocalDate orderDate,
-        @NotEmpty List<@Valid PurchaseOrderItemRequest> items) { }
+        @NotEmpty List<@Valid PurchaseOrderItemRequest> items,
+        UUID replacesPurchaseOrderId) {
+
+    public PurchaseOrderRequest(UUID purchaseRequestId, UUID vendorId, LocalDate orderDate,
+            List<PurchaseOrderItemRequest> items) {
+        this(purchaseRequestId, vendorId, orderDate, items, null);
+    }
+}

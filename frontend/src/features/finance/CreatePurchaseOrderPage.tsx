@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft } from 'lucide-react';
-import { useMemo } from 'react';
+import { AlertCircle, ArrowLeft, Info } from 'lucide-react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { EmptyState } from '../../components/common/StatePanels';
 import { formatCurrencyInr } from '../../lib/format';
@@ -23,6 +23,7 @@ const createPoSchema = z.object({
   purchaseRequestId: z.string().trim().uuid('Select an approved purchase request'),
   vendorId: z.string().trim().uuid('Select an active vendor'),
   orderDate: z.string().min(1, 'Order date is required'),
+  replacesPurchaseOrderId: z.string().optional(),
   items: z.array(poItemSchema).min(1, 'At least one item is required'),
 });
 
@@ -30,7 +31,10 @@ type CreatePoValues = z.infer<typeof createPoSchema>;
 
 export function CreatePurchaseOrderPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
+  const initialPrId = searchParams.get('purchaseRequestId') ?? '';
+  const initialReplacesPoId = searchParams.get('replacesPoId') ?? '';
 
   const vendorsQuery = useQuery({
     queryKey: ['finance', 'vendors'],
@@ -61,12 +65,39 @@ export function CreatePurchaseOrderPage() {
       purchaseRequestId: '',
       vendorId: '',
       orderDate: todayIso(),
+      replacesPurchaseOrderId: '',
       items: [],
     },
   });
 
   const { fields, replace } = useFieldArray({ control, name: 'items' });
   const selectedPrId = watch('purchaseRequestId');
+  const selectedReplacesPoId = watch('replacesPurchaseOrderId') ?? '';
+
+  const priorPosQuery = useQuery({
+    queryKey: ['finance', 'purchase-orders', 'by-request', selectedPrId],
+    queryFn: () =>
+      financeService.listPurchaseOrders({
+        purchaseRequestId: selectedPrId,
+        page: 0,
+        size: 20,
+      }),
+    enabled: Boolean(selectedPrId),
+  });
+
+  const priorPos = useMemo(() => priorPosQuery.data?.content ?? [], [priorPosQuery.data]);
+  const activeExistingPo = useMemo(
+    () => priorPos.find((po) => po.status !== 'CANCELLED') ?? null,
+    [priorPos],
+  );
+  const replaceableCancelledPos = useMemo(
+    () => priorPos.filter((po) => po.status === 'CANCELLED' && !po.replacedByPurchaseOrderId),
+    [priorPos],
+  );
+  const alreadyReplacedCancelledPos = useMemo(
+    () => priorPos.filter((po) => po.status === 'CANCELLED' && Boolean(po.replacedByPurchaseOrderId)),
+    [priorPos],
+  );
 
   const vendorNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -84,23 +115,41 @@ export function CreatePurchaseOrderPage() {
     [approvedRequests, selectedPrId],
   );
 
-  const handleSelectPurchaseRequest = (prId: string) => {
-    setValue('purchaseRequestId', prId, { shouldValidate: true });
-    const pr = approvedRequests.find((item) => item.id === prId);
-    if (!pr) {
-      setValue('vendorId', '', { shouldValidate: false });
-      replace([]);
-      return;
+  const handleSelectPurchaseRequest = useCallback(
+    (prId: string, preferredReplacesPoId?: string) => {
+      setValue('purchaseRequestId', prId, { shouldValidate: true });
+      setValue('replacesPurchaseOrderId', preferredReplacesPoId ?? '', { shouldValidate: false });
+      const pr = approvedRequests.find((item) => item.id === prId);
+      if (!pr) {
+        setValue('vendorId', '', { shouldValidate: false });
+        replace([]);
+        return;
+      }
+      setValue('vendorId', pr.vendorId, { shouldValidate: true });
+      replace(
+        pr.items.map((item) => ({
+          purchaseRequestItemId: item.id,
+          unitPrice: item.estimatedUnitPrice,
+          taxRate: 18,
+        })),
+      );
+    },
+    [approvedRequests, replace, setValue],
+  );
+
+  useEffect(() => {
+    if (initialPrId && !selectedPrId && approvedRequests.some((pr) => pr.id === initialPrId)) {
+      handleSelectPurchaseRequest(initialPrId, initialReplacesPoId);
     }
-    setValue('vendorId', pr.vendorId, { shouldValidate: true });
-    replace(
-      pr.items.map((item) => ({
-        purchaseRequestItemId: item.id,
-        unitPrice: item.estimatedUnitPrice,
-        taxRate: 18,
-      })),
-    );
-  };
+  }, [initialPrId, initialReplacesPoId, selectedPrId, approvedRequests, handleSelectPurchaseRequest]);
+
+  useEffect(() => {
+    if (replaceableCancelledPos.length > 0 && !selectedReplacesPoId) {
+      const preferred = replaceableCancelledPos.find((po) => po.id === initialReplacesPoId)
+        ?? replaceableCancelledPos[0];
+      setValue('replacesPurchaseOrderId', preferred.id, { shouldValidate: false });
+    }
+  }, [replaceableCancelledPos, selectedReplacesPoId, initialReplacesPoId, setValue]);
 
   const mutation = useMutation({
     mutationFn: (values: CreatePoValues) =>
@@ -108,6 +157,7 @@ export function CreatePurchaseOrderPage() {
         purchaseRequestId: values.purchaseRequestId.trim(),
         vendorId: values.vendorId.trim(),
         orderDate: values.orderDate,
+        replacesPurchaseOrderId: values.replacesPurchaseOrderId?.trim() || undefined,
         items: values.items.map((item) => ({
           purchaseRequestItemId: item.purchaseRequestItemId.trim(),
           unitPrice: item.unitPrice,
@@ -239,6 +289,62 @@ export function CreatePurchaseOrderPage() {
               {errors.orderDate && <p className="mt-1 text-xs text-red-600">{errors.orderDate.message}</p>}
             </div>
           </div>
+
+          {selectedPrId && priorPosQuery.isLoading && (
+            <p className="mt-4 text-xs text-slate-500">Checking existing purchase orders for this request...</p>
+          )}
+
+          {activeExistingPo && (
+            <div
+              role="alert"
+              className="mt-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+              <span>
+                Replacement unavailable: active purchase order{' '}
+                <span className="font-mono font-semibold">{activeExistingPo.poNumber}</span> (
+                {activeExistingPo.status}) already exists for this request. Cancel it before creating a replacement.
+              </span>
+            </div>
+          )}
+
+          {!activeExistingPo && replaceableCancelledPos.length > 0 && (
+            <div className="mt-4 rounded-lg border border-indigo-200 bg-indigo-50/60 p-4">
+              <div className="flex items-start gap-2 text-xs text-indigo-900">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
+                <div className="flex-1">
+                  <p className="font-medium">Replacement Purchase Order</p>
+                  <p className="mt-0.5 text-indigo-800">
+                    This request has a cancelled purchase order. Select which cancelled PO this new order replaces.
+                  </p>
+                  <label htmlFor="po-replaces-id" className="mt-2 block text-xs font-medium text-indigo-950">
+                    Replaces Cancelled PO
+                  </label>
+                  <select
+                    id="po-replaces-id"
+                    {...register('replacesPurchaseOrderId')}
+                    className="mt-1 block w-full max-w-md rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  >
+                    {replaceableCancelledPos.map((po) => (
+                      <option key={po.id} value={po.id}>
+                        {po.poNumber} (Cancelled · {po.orderDate} · {formatCurrencyInr(po.totalAmount)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!activeExistingPo && replaceableCancelledPos.length === 0 && alreadyReplacedCancelledPos.length > 0 && (
+            <p className="mt-4 text-xs text-slate-600">
+              Prior cancelled PO ({alreadyReplacedCancelledPos[0].poNumber}) has already been replaced by{' '}
+              <span className="font-mono font-medium">
+                {alreadyReplacedCancelledPos[0].replacedByPoNumber}
+              </span>
+              .
+            </p>
+          )}
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">

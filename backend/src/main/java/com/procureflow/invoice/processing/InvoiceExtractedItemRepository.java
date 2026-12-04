@@ -21,4 +21,15 @@ public interface InvoiceExtractedItemRepository extends JpaRepository<InvoiceExt
             + "and ext.status in ('MATCHED', 'DISCREPANCY_FOUND', 'RESOLVED')", nativeQuery = true)
     BigDecimal sumBilledQuantityForPoItem(@Param("poItemId") UUID poItemId,
             @Param("excludedInvoiceId") UUID excludedInvoiceId);
+
+    @Query(value = "select item.purchase_order_item_id, coalesce(sum(item.quantity), 0) "
+            + "from invoice_extracted_items item "
+            + "join invoice_extractions ext on ext.id = item.extraction_id "
+            + "join invoices inv on inv.id = ext.invoice_id "
+            + "where inv.purchase_order_id = :poId "
+            + "and inv.status = 'VERIFIED' "
+            + "and ext.status in ('MATCHED', 'RESOLVED') "
+            + "and item.purchase_order_item_id is not null "
+            + "group by item.purchase_order_item_id", nativeQuery = true)
+    List<Object[]> sumVerifiedBilledQuantitiesByPoItem(@Param("poId") UUID poId);
 }

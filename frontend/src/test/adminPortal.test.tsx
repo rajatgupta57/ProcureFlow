@@ -411,4 +411,88 @@ describe('Admin Portal', () => {
     expect(await screen.findByText('Unable to load user')).toBeInTheDocument();
     expect(screen.getByText(`Employee not found: ${missingId}`)).toBeInTheDocument();
   });
+
+  it('loads system settings, validates rounding tolerance, handles update and API failure, and blocks non-admin', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(adminService, 'listSettings')
+      .mockResolvedValueOnce([
+        {
+          key: 'INVOICE_ROUNDING_TOLERANCE_INR',
+          valueType: 'DECIMAL_INR',
+          value: '0.50',
+          numericValue: 0.5,
+          description: 'Maximum allowed INR rounding tolerance.',
+          updatedBy: null,
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          key: 'INVOICE_ROUNDING_TOLERANCE_INR',
+          valueType: 'DECIMAL_INR',
+          value: '1.25',
+          numericValue: 1.25,
+          description: 'Maximum allowed INR rounding tolerance.',
+          updatedBy: '11111111-1111-1111-1111-111111111111',
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-04T10:00:00Z',
+        },
+      ]);
+
+    const updateSpy = vi
+      .spyOn(adminService, 'updateSetting')
+      .mockRejectedValueOnce(new ApiError(400, 'Invalid System Setting', 'Server rejected value'))
+      .mockResolvedValueOnce({
+        key: 'INVOICE_ROUNDING_TOLERANCE_INR',
+        valueType: 'DECIMAL_INR',
+        value: '1.25',
+        numericValue: 1.25,
+        description: 'Maximum allowed INR rounding tolerance.',
+        updatedBy: '11111111-1111-1111-1111-111111111111',
+        createdAt: '2026-12-01T10:00:00Z',
+        updatedAt: '2026-12-04T10:00:00Z',
+      });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/admin/settings'],
+      token: createTestJwt('ADMIN'),
+    });
+
+    expect(await screen.findByText('INVOICE_ROUNDING_TOLERANCE_INR')).toBeInTheDocument();
+    expect(screen.getByText('Current: ₹0.50')).toBeInTheDocument();
+
+    const input = screen.getByLabelText(/INR Rounding Tolerance/i) as HTMLInputElement;
+    expect(input.value).toBe('0.50');
+
+    // Client-side validation rejects out-of-range value
+    await user.clear(input);
+    await user.type(input, '12.50');
+    await user.click(screen.getByRole('button', { name: /save setting/i }));
+    expect(await screen.findByText(/between 0\.00 and 10\.00 INR/i)).toBeInTheDocument();
+    expect(updateSpy).not.toHaveBeenCalled();
+
+    // API failure keeps current persisted value intact
+    await user.clear(input);
+    await user.type(input, '1.25');
+    await user.click(screen.getByRole('button', { name: /save setting/i }));
+    expect(await screen.findByText('Server rejected value')).toBeInTheDocument();
+    expect(screen.getByText('Current: ₹0.50')).toBeInTheDocument();
+
+    // Valid update refreshes displayed value
+    await user.click(screen.getByRole('button', { name: /save setting/i }));
+    await waitFor(() =>
+      expect(updateSpy).toHaveBeenCalledWith('INVOICE_ROUNDING_TOLERANCE_INR', { value: '1.25' }),
+    );
+    expect(await screen.findByText(/Updated INVOICE_ROUNDING_TOLERANCE_INR to ₹1\.25/i)).toBeInTheDocument();
+    expect(screen.getByText('Current: ₹1.25')).toBeInTheDocument();
+  });
+
+  it('blocks non-admin roles from accessing system settings', async () => {
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/admin/settings'],
+      token: createTestJwt('FINANCE'),
+    });
+    expect(await screen.findByRole('heading', { name: /access restricted/i })).toBeInTheDocument();
+  });
 });

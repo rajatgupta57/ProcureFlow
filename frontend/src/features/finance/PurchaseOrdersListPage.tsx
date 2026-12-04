@@ -141,6 +141,16 @@ export function PurchaseOrdersListPage() {
                           <Link to={`/finance/purchase-orders/${po.id}`} className="hover:underline">
                             {po.poNumber}
                           </Link>
+                          {po.replacesPoNumber && (
+                            <span className="mt-0.5 block font-sans text-[11px] font-normal text-slate-500">
+                              Replaces {po.replacesPoNumber}
+                            </span>
+                          )}
+                          {po.replacedByPoNumber && (
+                            <span className="mt-0.5 block font-sans text-[11px] font-normal text-amber-700">
+                              Replaced by {po.replacedByPoNumber}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 pr-4 font-mono text-xs text-slate-600">{po.requestNumber}</td>
                         <td className="py-3 pr-4 font-medium text-slate-900">{po.vendorName}</td>
