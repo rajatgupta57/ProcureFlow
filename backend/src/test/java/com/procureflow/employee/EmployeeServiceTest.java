@@ -15,6 +15,8 @@ import com.procureflow.employee.dto.UserProvisionRequest;
 import com.procureflow.employee.exception.DuplicateEmployeeException;
 import com.procureflow.employee.exception.EmployeeNotFoundException;
 import com.procureflow.employee.exception.InvalidManagerException;
+import com.procureflow.employee.exception.InvalidUserQueryException;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
@@ -117,7 +122,7 @@ class EmployeeServiceTest {
 
         assertFalse(response.active());
         verify(employeeRepository).save(employee);
-        verify(employeeRepository, never()).delete(any());
+        verify(employeeRepository, never()).delete(any(Employee.class));
     }
 
     @Test
@@ -171,6 +176,41 @@ class EmployeeServiceTest {
         when(employeeRepository.findById(missingId)).thenReturn(Optional.empty());
         assertThrows(EmployeeNotFoundException.class,
                 () -> employeeService.updateRole(missingId, EmployeeRole.ADMIN));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listUsersValidatesPaginationAndReturnsSafePage() {
+        Employee fin = new Employee(UUID.randomUUID(), "Fin User", "fin@example.com", "secret-hash",
+                EmployeeRole.FINANCE, null);
+        when(employeeRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(fin)));
+
+        var page = employeeService.listUsers(EmployeeRole.FINANCE, true, "fin", 0, 20);
+
+        assertEquals(1, page.content().size());
+        assertEquals(EmployeeRole.FINANCE, page.content().getFirst().role());
+        assertFalse(page.content().getFirst().toString().contains("secret-hash"));
+        assertThrows(InvalidUserQueryException.class,
+                () -> employeeService.listUsers(null, null, null, -1, 20));
+        assertThrows(InvalidUserQueryException.class,
+                () -> employeeService.listUsers(null, null, null, 0, 101));
+    }
+
+    @Test
+    void getUserByIdReturnsAnyRoleAndRejectsMissing() {
+        UUID id = UUID.randomUUID();
+        Employee auditor = new Employee(id, "Aud User", "aud@example.com", "secret-hash",
+                EmployeeRole.AUDITOR, null);
+        when(employeeRepository.findById(id)).thenReturn(Optional.of(auditor));
+
+        var response = employeeService.getUserById(id);
+        assertEquals(EmployeeRole.AUDITOR, response.role());
+        assertFalse(response.toString().contains("secret-hash"));
+
+        UUID missingId = UUID.randomUUID();
+        when(employeeRepository.findById(missingId)).thenReturn(Optional.empty());
+        assertThrows(EmployeeNotFoundException.class, () -> employeeService.getUserById(missingId));
     }
 
     private String readPasswordHash(Employee employee) {

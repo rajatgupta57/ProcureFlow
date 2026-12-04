@@ -3,6 +3,7 @@ package com.procureflow.employee;
 import com.procureflow.employee.exception.DuplicateEmployeeException;
 import com.procureflow.employee.exception.EmployeeNotFoundException;
 import com.procureflow.employee.exception.InvalidManagerException;
+import com.procureflow.employee.exception.InvalidUserQueryException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -36,6 +37,12 @@ public class EmployeeExceptionHandler {
         detail.setProperty("invalidParams", List.of(Map.of("field", "managerId",
                 "reason", "must reference an active user with the MANAGER role")));
         return ResponseEntity.badRequest().body(detail);
+    }
+
+    @ExceptionHandler(InvalidUserQueryException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidQuery(InvalidUserQueryException exception) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid User Query", exception.getMessage(),
+                "/errors/invalid-user-query");
     }
 
     private ResponseEntity<ProblemDetail> problem(HttpStatus status, String title, String message, String path) {

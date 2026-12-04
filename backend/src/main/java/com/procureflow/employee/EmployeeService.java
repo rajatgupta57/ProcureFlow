@@ -3,15 +3,22 @@ package com.procureflow.employee;
 import com.procureflow.employee.dto.EmployeeRequest;
 import com.procureflow.employee.dto.EmployeeResponse;
 import com.procureflow.employee.dto.EmployeeUpdateRequest;
+import com.procureflow.employee.dto.UserPageResponse;
 import com.procureflow.employee.dto.UserProvisionRequest;
 import com.procureflow.employee.dto.UserResponse;
 import com.procureflow.employee.exception.DuplicateEmployeeException;
 import com.procureflow.employee.exception.EmployeeNotFoundException;
 import com.procureflow.employee.exception.InvalidManagerException;
+import com.procureflow.employee.exception.InvalidUserQueryException;
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +61,50 @@ public class EmployeeService {
         validateManager(request.managerId());
         employee.updateDetails(request.fullName().trim(), email, request.managerId());
         return save(employee);
+    }
+
+    public UserPageResponse listUsers(EmployeeRole role, Boolean active, String search, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new InvalidUserQueryException("Page must be >= 0 and size must be between 1 and 100");
+        }
+        String normalizedSearch = search == null || search.isBlank()
+                ? null
+                : search.trim().toLowerCase(Locale.ROOT);
+        Specification<Employee> specification = (root, query, criteria) -> {
+            var predicates = new ArrayList<Predicate>();
+            if (role != null) {
+                predicates.add(criteria.equal(root.get("role"), role));
+            }
+            if (active != null) {
+                predicates.add(criteria.equal(root.get("active"), active));
+            }
+            if (normalizedSearch != null) {
+                String escaped = normalizedSearch
+                        .replace("\\", "\\\\")
+                        .replace("%", "\\%")
+                        .replace("_", "\\_");
+                String pattern = "%" + escaped + "%";
+                predicates.add(criteria.or(
+                        criteria.like(criteria.lower(root.get("fullName")), pattern, '\\'),
+                        criteria.like(criteria.lower(root.get("email")), pattern, '\\')));
+            }
+            return criteria.and(predicates.toArray(Predicate[]::new));
+        };
+        var result = employeeRepository.findAll(specification, PageRequest.of(
+                page, size, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))));
+        return new UserPageResponse(
+                result.getContent().stream().map(UserResponse::from).toList(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                result.isLast());
+    }
+
+    public UserResponse getUserById(UUID id) {
+        Employee user = employeeRepository.findById(id)
+                .orElseThrow(() -> new EmployeeNotFoundException(id));
+        return UserResponse.from(user);
     }
 
     @Transactional

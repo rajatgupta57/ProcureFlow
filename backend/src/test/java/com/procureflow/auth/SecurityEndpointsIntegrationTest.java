@@ -368,6 +368,95 @@ class SecurityEndpointsIntegrationTest {
     }
 
     @Test
+    void adminUserDirectorySupportsAllRolesFiltersPaginationAndExcludesSecrets() throws Exception {
+        String tag = "dir" + UUID.randomUUID().toString().substring(0, 8);
+        Employee emp = createUser(tag + "-emp", EmployeeRole.EMPLOYEE, null);
+        Employee mgr = createUser(tag + "-mgr", EmployeeRole.MANAGER, null);
+        Employee fin = createUser(tag + "-fin", EmployeeRole.FINANCE, null);
+        Employee aud = createUser(tag + "-aud", EmployeeRole.AUDITOR, null);
+        Employee adm = createUser(tag + "-adm", EmployeeRole.ADMIN, null);
+        Employee inactiveEmp = createUser(tag + "-off", EmployeeRole.EMPLOYEE, null);
+        inactiveEmp.deactivate();
+        employees.saveAndFlush(inactiveEmp);
+
+        mvc.perform(get("/api/v1/users")).andExpect(status().isUnauthorized());
+        for (Employee nonAdmin : List.of(emp, mgr, fin, aud)) {
+            mvc.perform(auth(get("/api/v1/users"), nonAdmin)).andExpect(status().isForbidden());
+        }
+
+        // All 5 roles appear, no passwordHash exposed
+        mvc.perform(auth(get("/api/v1/users").param("search", tag.toUpperCase(java.util.Locale.ROOT)), adm))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(6))
+                .andExpect(jsonPath("$.content[?(@.id == '" + emp.getId() + "')].role").value("EMPLOYEE"))
+                .andExpect(jsonPath("$.content[?(@.id == '" + mgr.getId() + "')].role").value("MANAGER"))
+                .andExpect(jsonPath("$.content[?(@.id == '" + fin.getId() + "')].role").value("FINANCE"))
+                .andExpect(jsonPath("$.content[?(@.id == '" + aud.getId() + "')].role").value("AUDITOR"))
+                .andExpect(jsonPath("$.content[?(@.id == '" + adm.getId() + "')].role").value("ADMIN"))
+                .andExpect(jsonPath("$.content[0].passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.content[0].password").doesNotExist());
+
+        // Role filter
+        mvc.perform(auth(get("/api/v1/users").param("role", "FINANCE").param("search", tag), adm))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(fin.getId().toString()));
+
+        // Active/inactive + combined filters
+        mvc.perform(auth(get("/api/v1/users").param("role", "EMPLOYEE").param("active", "false").param("search", tag), adm))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(inactiveEmp.getId().toString()))
+                .andExpect(jsonPath("$.content[0].active").value(false));
+
+        // Pagination & empty results
+        mvc.perform(auth(get("/api/v1/users").param("search", tag).param("page", "0").param("size", "2"), adm))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(6))
+                .andExpect(jsonPath("$.totalPages").value(3))
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.last").value(false));
+
+        mvc.perform(auth(get("/api/v1/users").param("search", "no-match-" + UUID.randomUUID()), adm))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.content").isEmpty());
+
+        mvc.perform(auth(get("/api/v1/users").param("page", "-1"), adm)).andExpect(status().isBadRequest());
+        mvc.perform(auth(get("/api/v1/users").param("size", "101"), adm)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void adminUserDetailsEnforcesAdminRoleHandlesErrorsAndHidesSecrets() throws Exception {
+        Employee emp = createEmployee("det-emp", null);
+        Employee mgr = createUser("det-mgr", EmployeeRole.MANAGER, null);
+        Employee fin = createUser("det-fin", EmployeeRole.FINANCE, null);
+        Employee aud = createUser("det-aud", EmployeeRole.AUDITOR, null);
+        Employee adm = createUser("det-adm", EmployeeRole.ADMIN, null);
+
+        mvc.perform(get("/api/v1/users/" + fin.getId())).andExpect(status().isUnauthorized());
+        for (Employee nonAdmin : List.of(emp, mgr, fin, aud)) {
+            mvc.perform(auth(get("/api/v1/users/" + fin.getId()), nonAdmin)).andExpect(status().isForbidden());
+        }
+
+        mvc.perform(auth(get("/api/v1/users/" + fin.getId()), adm))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(fin.getId().toString()))
+                .andExpect(jsonPath("$.role").value("FINANCE"))
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.password").doesNotExist());
+
+        mvc.perform(auth(get("/api/v1/users/" + UUID.randomUUID()), adm))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+
+        mvc.perform(auth(get("/api/v1/users/not-a-uuid"), adm))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
     void purchaseOrdersInvoicesPaymentsAndUploadLinkManagementEnforceRoleRestrictions() throws Exception {
         Employee finance = createUser("sec-finance", EmployeeRole.FINANCE, null);
         Employee auditor = createUser("sec-auditor", EmployeeRole.AUDITOR, null);
