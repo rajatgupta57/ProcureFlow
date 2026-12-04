@@ -16,10 +16,10 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
-    show-sql: true
+    show-sql: ${JPA_SHOW_SQL:false}
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${JPA_FORMAT_SQL:false}
 
 server:
   port: 8080
@@ -35,5 +35,5 @@ procureflow:
 management:
   endpoint:
     health:
-      show-components: always
-      show-details: always
+      show-components: ${ACTUATOR_HEALTH_SHOW_COMPONENTS:never}
+      show-details: ${ACTUATOR_HEALTH_SHOW_DETAILS:never}

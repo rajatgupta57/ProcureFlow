@@ -268,7 +268,7 @@ class InvoiceProcessingServiceTest {
         assertEquals(ExtractionStatus.DISCREPANCY_FOUND, state.getStatus());
 
         InvoiceDiscrepancy open = new InvoiceDiscrepancy(invoiceId, "VENDOR_MISMATCH", "Acme Ltd", "Other Ltd", "vendor");
-        when(discrepancies.findById(discrepancyId)).thenReturn(Optional.of(open));
+        when(discrepancies.findByIdForUpdate(discrepancyId)).thenReturn(Optional.of(open));
         when(discrepancies.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
         when(discrepancies.existsByInvoiceIdAndStatus(invoiceId, "OPEN")).thenReturn(false);
 
@@ -285,7 +285,7 @@ class InvoiceProcessingServiceTest {
         String savedJson = extraction.getExtractedJson();
 
         InvoiceDiscrepancy open = new InvoiceDiscrepancy(invoiceId, "PRICE_VARIANCE", "10", "11", "price");
-        when(discrepancies.findById(discrepancyId)).thenReturn(Optional.of(open));
+        when(discrepancies.findByIdForUpdate(discrepancyId)).thenReturn(Optional.of(open));
         when(discrepancies.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
         when(discrepancies.existsByInvoiceIdAndStatus(invoiceId, "OPEN")).thenReturn(true);
 
@@ -296,7 +296,7 @@ class InvoiceProcessingServiceTest {
 
         InvoiceDiscrepancy second = new InvoiceDiscrepancy(invoiceId, "TAX_MISMATCH", "10", "12", "tax");
         UUID secondId = UUID.randomUUID();
-        when(discrepancies.findById(secondId)).thenReturn(Optional.of(second));
+        when(discrepancies.findByIdForUpdate(secondId)).thenReturn(Optional.of(second));
         assertEquals("DISMISSED",
                 service.resolve(financeId, secondId, "DISMISSED", "Reviewed and dismissed").getStatus());
         assertThrows(InvoiceRuleException.class, () -> service.resolve(financeId, secondId, "DISMISSED", " "));

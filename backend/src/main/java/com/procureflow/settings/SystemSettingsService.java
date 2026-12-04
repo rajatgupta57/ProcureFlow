@@ -71,7 +71,7 @@ public class SystemSettingsService {
             throw new EmployeeNotFoundException(adminUserId);
         }
         String normalizedKey = normalizeKey(key);
-        SystemSetting setting = repository.findById(normalizedKey)
+        SystemSetting setting = repository.findByKeyForUpdate(normalizedKey)
                 .orElseThrow(() -> new SystemSettingNotFoundException(normalizedKey));
 
         if (!INVOICE_ROUNDING_TOLERANCE_INR.equals(normalizedKey)

@@ -90,7 +90,8 @@ public class InvoiceProcessingService {
         if (!"RESOLVED".equals(status) && !"DISMISSED".equals(status)) {
             throw new InvoiceRuleException("Status must be RESOLVED or DISMISSED");
         }
-        InvoiceDiscrepancy d = discrepancy(id);
+        InvoiceDiscrepancy d = discrepancies.findByIdForUpdate(id)
+                .orElseThrow(() -> new InvoiceRuleException("Discrepancy not found"));
         d.resolve(status, notes.trim(), user);
         InvoiceDiscrepancy saved = discrepancies.saveAndFlush(d);
 

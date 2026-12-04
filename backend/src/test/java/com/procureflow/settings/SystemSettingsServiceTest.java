@@ -66,7 +66,7 @@ class SystemSettingsServiceTest {
                 "Tolerance",
                 null);
         when(employees.existsByIdAndRoleAndActiveTrue(adminId, EmployeeRole.ADMIN)).thenReturn(true);
-        when(repository.findById(SystemSettingsService.INVOICE_ROUNDING_TOLERANCE_INR))
+        when(repository.findByKeyForUpdate(SystemSettingsService.INVOICE_ROUNDING_TOLERANCE_INR))
                 .thenReturn(Optional.of(setting));
         when(repository.saveAndFlush(any(SystemSetting.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -94,7 +94,7 @@ class SystemSettingsServiceTest {
                 "Tolerance",
                 null);
         when(employees.existsByIdAndRoleAndActiveTrue(adminId, EmployeeRole.ADMIN)).thenReturn(true);
-        when(repository.findById(SystemSettingsService.INVOICE_ROUNDING_TOLERANCE_INR))
+        when(repository.findByKeyForUpdate(SystemSettingsService.INVOICE_ROUNDING_TOLERANCE_INR))
                 .thenReturn(Optional.of(setting));
 
         for (String invalid : List.of("", "  ", "abc", "-0.01", "10.01", "1.234")) {

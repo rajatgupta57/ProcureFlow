@@ -21,9 +21,17 @@ public class LocalFileStorageService implements FileStorageService {
         Files.createDirectories(root);
         String key = UUID.randomUUID() + ".pdf";
         Files.copy(file.getInputStream(), root.resolve(key));
-        String original = file.getOriginalFilename() == null ? "invoice.pdf" :
-                Paths.get(file.getOriginalFilename()).getFileName().toString();
-        return new StoredFile(key, original, file.getSize());
+        String rawName = file.getOriginalFilename() == null ? "invoice.pdf" : file.getOriginalFilename();
+        int lastSlash = Math.max(rawName.lastIndexOf('/'), rawName.lastIndexOf('\\'));
+        String baseName = lastSlash >= 0 ? rawName.substring(lastSlash + 1) : rawName;
+        String sanitized = baseName.replaceAll("[\\p{Cntrl}\\\\/\"<>|:*?]", "_").trim();
+        if (sanitized.isBlank()) {
+            sanitized = "invoice.pdf";
+        }
+        if (sanitized.length() > 255) {
+            sanitized = sanitized.substring(sanitized.length() - 255);
+        }
+        return new StoredFile(key, sanitized, file.getSize());
     }
     @Override public Resource load(String reference) throws IOException {
         if (reference == null || !reference.matches("[0-9a-fA-F-]{36}\\.pdf")) throw new IOException("Invalid stored file reference");
