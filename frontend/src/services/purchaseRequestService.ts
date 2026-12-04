@@ -3,9 +3,15 @@ import type {
   PurchaseRequestPageResponse,
   PurchaseRequestRequest,
   PurchaseRequestResponse,
+  VendorSummaryResponse,
 } from '../types/purchaseRequest';
 
 export const purchaseRequestService = {
+  async listActiveVendors(): Promise<VendorSummaryResponse[]> {
+    const { data } = await apiClient.get<VendorSummaryResponse[]>('/api/v1/vendors/active');
+    return data;
+  },
+
   async list(employeeId: string, page = 0, size = 10): Promise<PurchaseRequestPageResponse> {
     const { data } = await apiClient.get<PurchaseRequestPageResponse>(
       `/api/v1/employees/${employeeId}/purchase-requests`,

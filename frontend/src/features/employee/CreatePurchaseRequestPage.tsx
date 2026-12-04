@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
@@ -25,7 +25,7 @@ const createRequestSchema = z.object({
     .string()
     .min(1, 'Required date is required')
     .refine((val) => val >= todayIso(), 'Required date must be today or in the future'),
-  vendorId: z.string().trim().uuid('Enter a valid vendor UUID'),
+  vendorId: z.string().trim().uuid('Select an active vendor'),
   items: z.array(itemSchema).min(1, 'At least one line item is required').max(100, 'Maximum 100 items allowed'),
 });
 
@@ -35,6 +35,11 @@ export function CreatePurchaseRequestPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
+  const vendorsQuery = useQuery({
+    queryKey: ['employee', 'active-vendors'],
+    queryFn: () => purchaseRequestService.listActiveVendors(),
+  });
 
   const {
     register,
@@ -137,22 +142,48 @@ export function CreatePurchaseRequestPage() {
 
             <div>
               <label htmlFor="pr-vendor" className="block text-sm font-medium text-slate-700">
-                Preferred Vendor ID (UUID)
+                Preferred Vendor
               </label>
-              <input
+              <select
                 id="pr-vendor"
-                type="text"
-                placeholder="e.g., 550e8400-e29b-41d4-a716-446655440000"
+                disabled={vendorsQuery.isLoading}
                 {...register('vendorId')}
-                className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 focus:outline-none"
-              />
-              {errors.vendorId ? (
-                <p className="mt-1 text-xs text-red-600">{errors.vendorId.message}</p>
-              ) : (
-                <p className="mt-1 text-xs text-slate-500">
-                  Enter an active vendor UUID (vendor directory listing is currently restricted to Finance/Admin).
+                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 focus:outline-none disabled:bg-slate-50"
+              >
+                <option value="">
+                  {vendorsQuery.isLoading ? 'Loading active vendors...' : 'Select an active vendor...'}
+                </option>
+                {vendorsQuery.data?.map((vendor) => {
+                  const location = [vendor.city, vendor.state].filter(Boolean).join(', ');
+                  return (
+                    <option key={vendor.id} value={vendor.id}>
+                      {location ? `${vendor.companyName} (${location})` : vendor.companyName}
+                    </option>
+                  );
+                })}
+              </select>
+              {vendorsQuery.isError && (
+                <div role="alert" className="mt-1.5 flex items-center justify-between gap-2 text-xs text-red-600">
+                  <span>
+                    {vendorsQuery.error instanceof ApiError
+                      ? vendorsQuery.error.message
+                      : 'Unable to load active vendors.'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => vendorsQuery.refetch()}
+                    className="rounded border border-red-300 bg-white px-2 py-0.5 font-medium text-red-700 hover:bg-red-50"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+              {vendorsQuery.isSuccess && vendorsQuery.data.length === 0 && (
+                <p className="mt-1 text-xs text-amber-700">
+                  No active vendors available. Contact Finance or Admin to add a vendor.
                 </p>
               )}
+              {errors.vendorId && <p className="mt-1 text-xs text-red-600">{errors.vendorId.message}</p>}
             </div>
 
             <div>

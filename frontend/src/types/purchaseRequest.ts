@@ -48,3 +48,18 @@ export interface PurchaseRequestPageResponse {
   totalPages: number;
   last: boolean;
 }
+
+export interface VendorSummaryResponse {
+  id: string;
+  companyName: string;
+  city: string | null;
+  state: string | null;
+}
+
+export interface ProcurementPurchaseRequestFilters {
+  status?: PurchaseRequestStatus;
+  vendorId?: string;
+  unconvertedOnly?: boolean;
+  page?: number;
+  size?: number;
+}

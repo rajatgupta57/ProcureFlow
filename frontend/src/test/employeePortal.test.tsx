@@ -76,6 +76,14 @@ describe('Employee Portal', () => {
   it('validates and submits a new purchase request with dynamic line items', async () => {
     const user = userEvent.setup();
     const created = sampleRequest();
+    const listVendorsSpy = vi.spyOn(purchaseRequestService, 'listActiveVendors').mockResolvedValue([
+      {
+        id: '33333333-3333-3333-3333-333333333333',
+        companyName: 'Acme Supplies',
+        city: 'Bengaluru',
+        state: 'Karnataka',
+      },
+    ]);
     const createSpy = vi.spyOn(purchaseRequestService, 'create').mockResolvedValue(created);
     vi.spyOn(purchaseRequestService, 'getById').mockResolvedValue(created);
     vi.spyOn(dashboardService, 'getEmployeeDashboard').mockResolvedValue({
@@ -91,15 +99,18 @@ describe('Employee Portal', () => {
       token: createTestJwt('EMPLOYEE'),
     });
 
+    await waitFor(() => expect(listVendorsSpy).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('option', { name: /Acme Supplies \(Bengaluru, Karnataka\)/i })).toBeInTheDocument();
+
     // Validation errors on empty submit
     await user.click(screen.getByRole('button', { name: /submit request/i }));
     expect(await screen.findByText('Title is required')).toBeInTheDocument();
-    expect(screen.getByText('Enter a valid vendor UUID')).toBeInTheDocument();
+    expect(screen.getByText('Select an active vendor')).toBeInTheDocument();
     expect(createSpy).not.toHaveBeenCalled();
 
     // Fill valid request
     await user.type(screen.getByLabelText(/^title$/i), 'Team Monitors');
-    await user.type(screen.getByLabelText(/preferred vendor id/i), '33333333-3333-3333-3333-333333333333');
+    await user.selectOptions(screen.getByLabelText(/preferred vendor/i), '33333333-3333-3333-3333-333333333333');
     const dateInput = screen.getByLabelText(/required by date/i);
     await user.clear(dateInput);
     await user.type(dateInput, '2099-12-31');
@@ -189,6 +200,14 @@ describe('Employee Portal', () => {
 
   it('renders error banner when create API fails', async () => {
     const user = userEvent.setup();
+    vi.spyOn(purchaseRequestService, 'listActiveVendors').mockResolvedValue([
+      {
+        id: '33333333-3333-3333-3333-333333333333',
+        companyName: 'Acme Supplies',
+        city: null,
+        state: null,
+      },
+    ]);
     vi.spyOn(purchaseRequestService, 'create').mockRejectedValue(
       new ApiError(400, 'Bad Request', 'Selected vendor is inactive'),
     );
@@ -198,8 +217,9 @@ describe('Employee Portal', () => {
       token: createTestJwt('EMPLOYEE'),
     });
 
+    expect(await screen.findByRole('option', { name: 'Acme Supplies' })).toBeInTheDocument();
     await user.type(screen.getByLabelText(/^title$/i), 'Team Monitors');
-    await user.type(screen.getByLabelText(/preferred vendor id/i), '33333333-3333-3333-3333-333333333333');
+    await user.selectOptions(screen.getByLabelText(/preferred vendor/i), '33333333-3333-3333-3333-333333333333');
     const dateInput = screen.getByLabelText(/required by date/i);
     await user.clear(dateInput);
     await user.type(dateInput, '2099-12-31');
@@ -246,5 +266,23 @@ describe('Employee Portal', () => {
     await user.click(screen.getByRole('button', { name: /retry/i }));
     await waitFor(() => expect(dashSpy).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('Purchase Request Created')).toBeInTheDocument();
+  });
+
+  it('renders vendor error retry and empty vendor list state on create request page', async () => {
+    const user = userEvent.setup();
+    const vendorsSpy = vi
+      .spyOn(purchaseRequestService, 'listActiveVendors')
+      .mockRejectedValueOnce(new ApiError(500, 'Server Error', 'Vendor lookup failed'))
+      .mockResolvedValueOnce([]);
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/employee/purchase-requests/new'],
+      token: createTestJwt('EMPLOYEE'),
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Vendor lookup failed');
+    await user.click(screen.getByRole('button', { name: /retry/i }));
+    await waitFor(() => expect(vendorsSpy).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/no active vendors available/i)).toBeInTheDocument();
   });
 });

@@ -121,10 +121,43 @@ describe('Finance Portal', () => {
     expect(await screen.findByText(/PO-2026-000001 updated to SENT/i)).toBeInTheDocument();
   });
 
-  it('validates and creates a purchase order', async () => {
+  it('validates and creates a purchase order from an approved purchase request', async () => {
     const user = userEvent.setup();
     const po = samplePo();
     vi.spyOn(financeService, 'listVendors').mockResolvedValue([sampleVendor]);
+    const listPrsSpy = vi.spyOn(financeService, 'listPurchaseRequests').mockResolvedValue({
+      content: [
+        {
+          id: po.purchaseRequestId,
+          requestNumber: 'PR-2026-000001',
+          requestedById: '22222222-2222-2222-2222-222222222222',
+          assignedManagerId: '44444444-4444-4444-4444-444444444444',
+          vendorId: sampleVendor.id,
+          title: 'Engineering Laptops',
+          description: 'New hires',
+          estimatedAmount: 20000,
+          requiredDate: '2026-12-31',
+          status: 'APPROVED',
+          items: [
+            {
+              id: '88888888-8888-8888-8888-888888888888',
+              itemName: 'Laptop',
+              description: '16GB RAM',
+              quantity: 1,
+              estimatedUnitPrice: 20000,
+              estimatedLineTotal: 20000,
+            },
+          ],
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+      page: 0,
+      size: 100,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
     const createSpy = vi.spyOn(financeService, 'createPurchaseOrder').mockResolvedValue(po);
     vi.spyOn(financeService, 'getPurchaseOrder').mockResolvedValue(po);
     vi.spyOn(financeService, 'getUploadLinkStatus').mockResolvedValue({
@@ -138,17 +171,69 @@ describe('Finance Portal', () => {
       token: createTestJwt('FINANCE'),
     });
 
+    await waitFor(() =>
+      expect(listPrsSpy).toHaveBeenCalledWith({
+        status: 'APPROVED',
+        unconvertedOnly: true,
+        page: 0,
+        size: 100,
+      }),
+    );
+    expect(await screen.findByRole('option', { name: /PR-2026-000001/i })).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /create purchase order/i }));
-    expect(await screen.findByText(/enter a valid approved purchase request uuid/i)).toBeInTheDocument();
+    expect(await screen.findByText('Select an approved purchase request')).toBeInTheDocument();
     expect(createSpy).not.toHaveBeenCalled();
 
-    await user.type(screen.getByLabelText(/approved purchase request id/i), po.purchaseRequestId);
-    await user.selectOptions(screen.getByLabelText(/^vendor$/i), sampleVendor.id);
-    await user.type(screen.getByLabelText(/purchase request item id/i), '88888888-8888-8888-8888-888888888888');
+    await user.selectOptions(screen.getByLabelText(/approved purchase request/i), po.purchaseRequestId);
+    expect(screen.getByText('Laptop')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^vendor$/i)).toHaveValue(sampleVendor.id);
+    expect(screen.getByLabelText(/agreed unit price/i)).toHaveValue(20000);
+
     await user.click(screen.getByRole('button', { name: /create purchase order/i }));
 
-    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          purchaseRequestId: po.purchaseRequestId,
+          vendorId: sampleVendor.id,
+          items: [
+            {
+              purchaseRequestItemId: '88888888-8888-8888-8888-888888888888',
+              unitPrice: 20000,
+              taxRate: 18,
+            },
+          ],
+        }),
+      ),
+    );
     expect(await screen.findByText(/Purchase order PO-2026-000001 created/i)).toBeInTheDocument();
+  });
+
+  it('renders error retry and empty state for approved purchase requests on PO creation', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(financeService, 'listVendors').mockResolvedValue([sampleVendor]);
+    const listPrsSpy = vi
+      .spyOn(financeService, 'listPurchaseRequests')
+      .mockRejectedValueOnce(new ApiError(500, 'Server Error', 'PR queue unavailable'))
+      .mockResolvedValueOnce({
+        content: [],
+        page: 0,
+        size: 100,
+        totalElements: 0,
+        totalPages: 0,
+        last: true,
+      });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/finance/purchase-orders/new'],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('PR queue unavailable');
+    await user.click(screen.getByRole('button', { name: /retry/i }));
+    await waitFor(() => expect(listPrsSpy).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/no approved, unconverted purchase requests available/i)).toBeInTheDocument();
   });
 
   it('displays extraction, resolves discrepancy, and records payment on invoice details', async () => {

@@ -20,10 +20,23 @@ import type {
   VendorUploadLinkResponse,
   VendorUploadLinkStatus,
 } from '../types/finance';
+import type {
+  ProcurementPurchaseRequestFilters,
+  PurchaseRequestPageResponse,
+} from '../types/purchaseRequest';
 
 export const financeService = {
   async listVendors(): Promise<VendorResponse[]> {
     const { data } = await apiClient.get<VendorResponse[]>('/api/v1/vendors');
+    return data;
+  },
+
+  async listPurchaseRequests(
+    params: ProcurementPurchaseRequestFilters,
+  ): Promise<PurchaseRequestPageResponse> {
+    const { data } = await apiClient.get<PurchaseRequestPageResponse>('/api/v1/purchase-requests', {
+      params,
+    });
     return data;
   },
 
