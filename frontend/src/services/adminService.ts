@@ -3,6 +3,8 @@ import type {
   EmployeeResponse,
   EmployeeUpdateRequest,
   UpdateUserRoleRequest,
+  UserDirectoryFilters,
+  UserPageResponse,
   UserProvisionRequest,
   UserResponse,
   VendorRequest,
@@ -10,6 +12,23 @@ import type {
 import type { VendorResponse } from '../types/finance';
 
 export const adminService = {
+  async listUsers(filters: UserDirectoryFilters = {}): Promise<UserPageResponse> {
+    const params: Record<string, string | number | boolean> = {
+      page: filters.page ?? 0,
+      size: filters.size ?? 20,
+    };
+    if (filters.role) params.role = filters.role;
+    if (filters.active !== undefined) params.active = filters.active;
+    if (filters.search?.trim()) params.search = filters.search.trim();
+    const { data } = await apiClient.get<UserPageResponse>('/api/v1/users', { params });
+    return data;
+  },
+
+  async getUser(id: string): Promise<UserResponse> {
+    const { data } = await apiClient.get<UserResponse>(`/api/v1/users/${id}`);
+    return data;
+  },
+
   async listEmployees(): Promise<EmployeeResponse[]> {
     const { data } = await apiClient.get<EmployeeResponse[]>('/api/v1/employees');
     return data;

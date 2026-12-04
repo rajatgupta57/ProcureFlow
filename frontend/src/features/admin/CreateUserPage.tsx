@@ -54,6 +54,7 @@ export function CreateUserPage() {
         managerId: values.managerId?.trim() ? values.managerId.trim() : null,
       }),
     onSuccess: (created) => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'employees'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
       navigate('/admin/users', {

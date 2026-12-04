@@ -39,6 +39,23 @@ export interface UserResponse {
   updatedAt: string;
 }
 
+export interface UserDirectoryFilters {
+  role?: EmployeeRole;
+  active?: boolean;
+  search?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface UserPageResponse {
+  content: UserResponse[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  last: boolean;
+}
+
 export interface VendorRequest {
   companyName: string;
   contactPerson?: string;

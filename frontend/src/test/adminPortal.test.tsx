@@ -4,14 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../routes/AppRoutes';
 import { adminService } from '../services/adminService';
 import { ApiError } from '../services/apiClient';
-import type { EmployeeResponse, UserResponse } from '../types/admin';
+import type { UserResponse } from '../types/admin';
 import type { VendorResponse } from '../types/finance';
 import { createTestJwt, renderWithProviders } from './testUtils';
 
-const sampleEmployee = (overrides?: Partial<EmployeeResponse>): EmployeeResponse => ({
+const sampleUser = (overrides?: Partial<UserResponse>): UserResponse => ({
   id: '22222222-2222-2222-2222-222222222222',
   fullName: 'Alice Employee',
   email: 'alice@procureflow.test',
+  role: 'EMPLOYEE',
   managerId: null,
   active: true,
   createdAt: '2026-12-01T10:00:00Z',
@@ -54,7 +55,14 @@ describe('Admin Portal', () => {
       updatedAt: '2026-12-01T10:00:00Z',
     };
     const provisionSpy = vi.spyOn(adminService, 'provisionUser').mockResolvedValue(created);
-    vi.spyOn(adminService, 'listEmployees').mockResolvedValue([]);
+    vi.spyOn(adminService, 'listUsers').mockResolvedValue({
+      content: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+      totalPages: 0,
+      last: true,
+    });
 
     renderWithProviders(<AppRoutes />, {
       initialEntries: ['/admin/users/new'],
@@ -86,16 +94,23 @@ describe('Admin Portal', () => {
 
   it('updates employee role and deactivates employee with confirmations', async () => {
     const user = userEvent.setup();
-    const emp = sampleEmployee();
-    vi.spyOn(adminService, 'getEmployee').mockResolvedValue(emp);
-    vi.spyOn(adminService, 'listEmployees').mockResolvedValue([emp]);
+    const emp = sampleUser();
+    vi.spyOn(adminService, 'getUser').mockResolvedValue(emp);
+    vi.spyOn(adminService, 'listUsers').mockResolvedValue({
+      content: [emp],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
     const roleSpy = vi.spyOn(adminService, 'updateUserRole').mockResolvedValue({
       ...emp,
       role: 'AUDITOR',
     });
     const deactivateSpy = vi
       .spyOn(adminService, 'deactivateEmployee')
-      .mockResolvedValue(sampleEmployee({ active: false }));
+      .mockResolvedValue({ ...emp, active: false });
 
     renderWithProviders(<AppRoutes />, {
       initialEntries: [`/admin/users/${emp.id}`],
@@ -103,6 +118,7 @@ describe('Admin Portal', () => {
     });
 
     expect(await screen.findByText('Alice Employee')).toBeInTheDocument();
+    expect(screen.getByLabelText(/new role/i)).toHaveValue('EMPLOYEE');
 
     // Deactivate with confirmation
     await user.click(screen.getByRole('button', { name: /deactivate account/i }));
@@ -194,7 +210,14 @@ describe('Admin Portal', () => {
   it('updates user role by ID on UsersListPage', async () => {
     const user = userEvent.setup();
     const targetId = '99999999-9999-9999-9999-999999999999';
-    vi.spyOn(adminService, 'listEmployees').mockResolvedValue([sampleEmployee()]);
+    vi.spyOn(adminService, 'listUsers').mockResolvedValue({
+      content: [sampleUser()],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
     const roleSpy = vi.spyOn(adminService, 'updateUserRole').mockResolvedValue({
       id: targetId,
       fullName: 'Manager User',
@@ -223,7 +246,14 @@ describe('Admin Portal', () => {
 
   it('displays API errors during user provisioning and vendor management', async () => {
     const user = userEvent.setup();
-    vi.spyOn(adminService, 'listEmployees').mockResolvedValue([]);
+    vi.spyOn(adminService, 'listUsers').mockResolvedValue({
+      content: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+      totalPages: 0,
+      last: true,
+    });
     vi.spyOn(adminService, 'provisionUser').mockRejectedValue(
       new ApiError(409, 'Conflict', 'Email already registered'),
     );
@@ -239,5 +269,146 @@ describe('Admin Portal', () => {
     await user.click(screen.getByRole('button', { name: /create user/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Email already registered');
+  });
+
+  it('lists all five roles with filters, server-side pagination, and navigation to user details', async () => {
+    const user = userEvent.setup();
+    const usersList = [
+      sampleUser({ id: '10000000-0000-0000-0000-000000000001', fullName: 'Emp One', email: 'e1@procureflow.test', role: 'EMPLOYEE' }),
+      sampleUser({ id: '10000000-0000-0000-0000-000000000002', fullName: 'Mgr One', email: 'm1@procureflow.test', role: 'MANAGER' }),
+      sampleUser({ id: '10000000-0000-0000-0000-000000000003', fullName: 'Fin One', email: 'f1@procureflow.test', role: 'FINANCE' }),
+      sampleUser({ id: '10000000-0000-0000-0000-000000000004', fullName: 'Aud One', email: 'a1@procureflow.test', role: 'AUDITOR' }),
+      sampleUser({ id: '10000000-0000-0000-0000-000000000005', fullName: 'Adm One', email: 'ad1@procureflow.test', role: 'ADMIN' }),
+    ];
+    const listSpy = vi.spyOn(adminService, 'listUsers').mockResolvedValue({
+      content: usersList,
+      page: 0,
+      size: 20,
+      totalElements: 25,
+      totalPages: 2,
+      last: false,
+    });
+    const getUserSpy = vi.spyOn(adminService, 'getUser').mockResolvedValue(usersList[2]);
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/admin/users'],
+      token: createTestJwt('ADMIN'),
+    });
+
+    expect(await screen.findByText('Emp One')).toBeInTheDocument();
+    expect(screen.getByText('Mgr One')).toBeInTheDocument();
+    expect(screen.getByText('Fin One')).toBeInTheDocument();
+    expect(screen.getByText('Aud One')).toBeInTheDocument();
+    expect(screen.getByText('Adm One')).toBeInTheDocument();
+
+    // Server-side pagination Next -> page 1
+    await user.click(screen.getByRole('button', { name: /^next$/i }));
+    await waitFor(() =>
+      expect(listSpy).toHaveBeenCalledWith({
+        role: undefined,
+        active: undefined,
+        search: undefined,
+        page: 1,
+        size: 20,
+      }),
+    );
+
+    // Filter changes reset page to 0
+    await user.selectOptions(screen.getByLabelText(/^role$/i), 'FINANCE');
+    await waitFor(() =>
+      expect(listSpy).toHaveBeenCalledWith({
+        role: 'FINANCE',
+        active: undefined,
+        search: undefined,
+        page: 0,
+        size: 20,
+      }),
+    );
+
+    await user.selectOptions(screen.getByLabelText(/^status$/i), 'false');
+    await waitFor(() =>
+      expect(listSpy).toHaveBeenCalledWith({
+        role: 'FINANCE',
+        active: false,
+        search: undefined,
+        page: 0,
+        size: 20,
+      }),
+    );
+
+    await user.type(screen.getByLabelText(/^search$/i), 'Fin');
+    await waitFor(() =>
+      expect(listSpy).toHaveBeenCalledWith({
+        role: 'FINANCE',
+        active: false,
+        search: 'Fin',
+        page: 0,
+        size: 20,
+      }),
+    );
+
+    // Navigate to user details
+    await user.click(screen.getByRole('link', { name: 'Fin One' }));
+    await waitFor(() => expect(getUserSpy).toHaveBeenCalledWith(usersList[2].id));
+    expect(await screen.findByRole('heading', { name: 'Fin One' })).toBeInTheDocument();
+  });
+
+  it('restricts edit and deactivation to EMPLOYEE accounts and renders inactive multi-role details', async () => {
+    const inactiveFinance = sampleUser({
+      id: '55555555-5555-5555-5555-555555555555',
+      fullName: 'Inactive Finance',
+      email: 'fin.off@procureflow.test',
+      role: 'FINANCE',
+      active: false,
+    });
+    vi.spyOn(adminService, 'getUser').mockResolvedValue(inactiveFinance);
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/admin/users/${inactiveFinance.id}`],
+      token: createTestJwt('ADMIN'),
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Inactive Finance' })).toBeInTheDocument();
+    expect(screen.getAllByText('Inactive').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByLabelText(/new role/i)).toHaveValue('FINANCE');
+    expect(screen.queryByRole('button', { name: /deactivate account/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /save profile/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/supported only for/i)).toBeInTheDocument();
+  });
+
+  it('handles directory error retry, empty directory, and 404 user details', async () => {
+    const user = userEvent.setup();
+    const listSpy = vi
+      .spyOn(adminService, 'listUsers')
+      .mockRejectedValueOnce(new ApiError(500, 'Server Error', 'Directory unavailable'))
+      .mockResolvedValueOnce({
+        content: [],
+        page: 0,
+        size: 20,
+        totalElements: 0,
+        totalPages: 0,
+        last: true,
+      });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/admin/users'],
+      token: createTestJwt('ADMIN'),
+    });
+
+    expect(await screen.findByText('Directory unavailable')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /retry/i }));
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('No users found')).toBeInTheDocument();
+
+    const missingId = '88888888-8888-8888-8888-888888888888';
+    vi.spyOn(adminService, 'getUser').mockRejectedValue(
+      new ApiError(404, 'Employee Not Found', `Employee not found: ${missingId}`),
+    );
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/admin/users/${missingId}`],
+      token: createTestJwt('ADMIN'),
+    });
+    expect(await screen.findByText('Unable to load user')).toBeInTheDocument();
+    expect(screen.getByText(`Employee not found: ${missingId}`)).toBeInTheDocument();
   });
 });

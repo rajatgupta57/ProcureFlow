@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, Info, Plus, Search, UserCog } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Plus, Search, UserCog } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation } from 'react-router-dom';
@@ -9,7 +9,9 @@ import { DashboardErrorState, DashboardLoadingState, EmptyState } from '../../co
 import { formatDateTime } from '../../lib/format';
 import { adminService } from '../../services/adminService';
 import { ApiError } from '../../services/apiClient';
-import { EMPLOYEE_ROLES, ROLE_LABELS } from '../../types/auth';
+import { EMPLOYEE_ROLES, ROLE_LABELS, type EmployeeRole } from '../../types/auth';
+
+const PAGE_SIZE = 20;
 
 const roleLookupSchema = z.object({
   userId: z.string().trim().uuid('Enter a valid user UUID'),
@@ -22,13 +24,25 @@ export function UsersListPage() {
   const initialNotice = (location.state as { notice?: string } | null)?.notice ?? null;
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [roleFilter, setRoleFilter] = useState<EmployeeRole | ''>('');
+  const [activeFilter, setActiveFilter] = useState<'' | 'true' | 'false'>('');
+  const [page, setPage] = useState(0);
   const [showRoleTool, setShowRoleTool] = useState(false);
   const [notice, setNotice] = useState<string | null>(initialNotice);
   const [pendingRoleChange, setPendingRoleChange] = useState<z.infer<typeof roleLookupSchema> | null>(null);
 
-  const employeesQuery = useQuery({
-    queryKey: ['admin', 'employees'],
-    queryFn: () => adminService.listEmployees(),
+  const activeParam = activeFilter === '' ? undefined : activeFilter === 'true';
+
+  const usersQuery = useQuery({
+    queryKey: ['admin', 'users', roleFilter, activeFilter, searchTerm.trim(), page],
+    queryFn: () =>
+      adminService.listUsers({
+        role: roleFilter || undefined,
+        active: activeParam,
+        search: searchTerm.trim() || undefined,
+        page,
+        size: PAGE_SIZE,
+      }),
   });
 
   const roleForm = useForm<z.infer<typeof roleLookupSchema>>({
@@ -44,24 +58,21 @@ export function UsersListPage() {
       setShowRoleTool(false);
       roleForm.reset();
       setNotice(`Updated ${updated.email} to ${ROLE_LABELS[updated.role]}.`);
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'employees'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
     },
   });
 
-  const filtered = (employeesQuery.data ?? []).filter((emp) => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return true;
-    return emp.fullName.toLowerCase().includes(q) || emp.email.toLowerCase().includes(q);
-  });
+  const users = usersQuery.data?.content ?? [];
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Users & Employees</h1>
+          <h1 className="text-xl font-semibold text-slate-900">Users & Roles</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Provision user accounts, manage employee profiles, and assign platform roles.
+            Browse users across all platform roles, manage role assignments, and provision new accounts.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -81,14 +92,6 @@ export function UsersListPage() {
             Create User
           </Link>
         </div>
-      </div>
-
-      <div className="flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-xs text-indigo-800">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>
-          Backend note: <code>GET /api/v1/employees</code> lists active <code>EMPLOYEE</code> accounts only. Use
-          Create User to provision any role, or Update Role by ID to update non-employee accounts.
-        </span>
       </div>
 
       {notice && (
@@ -162,75 +165,160 @@ export function UsersListPage() {
         </form>
       )}
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-        <label htmlFor="emp-search" className="sr-only">
-          Search employees
-        </label>
-        <div className="relative max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            id="emp-search"
-            type="text"
-            placeholder="Search by name or email..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="block w-full rounded-lg border border-slate-300 py-1.5 pr-3 pl-9 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
-          />
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="min-w-[220px] flex-1">
+          <label htmlFor="user-search" className="block text-xs font-medium text-slate-600">
+            Search
+          </label>
+          <div className="relative mt-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              id="user-search"
+              type="text"
+              placeholder="Search by name or email..."
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setPage(0);
+              }}
+              className="block w-full rounded-lg border border-slate-300 py-1.5 pr-3 pl-9 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+            />
+          </div>
+        </div>
+        <div>
+          <label htmlFor="user-role-filter" className="block text-xs font-medium text-slate-600">
+            Role
+          </label>
+          <select
+            id="user-role-filter"
+            value={roleFilter}
+            onChange={(e) => {
+              setRoleFilter(e.target.value as EmployeeRole | '');
+              setPage(0);
+            }}
+            className="mt-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800"
+          >
+            <option value="">All Roles</option>
+            {EMPLOYEE_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="user-active-filter" className="block text-xs font-medium text-slate-600">
+            Status
+          </label>
+          <select
+            id="user-active-filter"
+            value={activeFilter}
+            onChange={(e) => {
+              setActiveFilter(e.target.value as '' | 'true' | 'false');
+              setPage(0);
+            }}
+            className="mt-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800"
+          >
+            <option value="">All Statuses</option>
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
+          </select>
         </div>
       </div>
 
-      {employeesQuery.isLoading && <DashboardLoadingState label="Loading active employees..." />}
+      {usersQuery.isLoading && <DashboardLoadingState label="Loading users..." />}
 
-      {employeesQuery.isError && (
+      {usersQuery.isError && (
         <DashboardErrorState
-          title="Unable to load employees"
-          message={employeesQuery.error instanceof ApiError ? employeesQuery.error.message : 'Failed to load employees.'}
-          onRetry={() => employeesQuery.refetch()}
+          title="Unable to load users"
+          message={usersQuery.error instanceof ApiError ? usersQuery.error.message : 'Failed to load users.'}
+          onRetry={() => usersQuery.refetch()}
         />
       )}
 
-      {employeesQuery.data && (
+      {usersQuery.data && (
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          {filtered.length === 0 ? (
+          {users.length === 0 ? (
             <EmptyState
-              title="No active employees found"
-              description="Provision a new user or adjust your search filter."
+              title="No users found"
+              description="Provision a new user or adjust your search and role filters."
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead>
-                  <tr className="text-xs font-medium tracking-wide text-slate-500 uppercase">
-                    <th className="py-2.5 pr-4">Full Name</th>
-                    <th className="py-2.5 pr-4">Email</th>
-                    <th className="py-2.5 pr-4">Status</th>
-                    <th className="py-2.5 pr-4">Manager ID</th>
-                    <th className="py-2.5">Created</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filtered.map((emp) => (
-                    <tr key={emp.id} className="hover:bg-slate-50">
-                      <td className="py-3 pr-4 font-medium text-indigo-700">
-                        <Link to={`/admin/users/${emp.id}`} className="hover:underline">
-                          {emp.fullName}
-                        </Link>
-                      </td>
-                      <td className="py-3 pr-4 text-slate-700">{emp.email}</td>
-                      <td className="py-3 pr-4">
-                        <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-600/20 ring-inset">
-                          {emp.active ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-4 font-mono text-xs text-slate-500">
-                        {emp.managerId ?? '—'}
-                      </td>
-                      <td className="py-3 text-slate-500">{formatDateTime(emp.createdAt)}</td>
+            <>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                  <thead>
+                    <tr className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+                      <th className="py-2.5 pr-4">Full Name</th>
+                      <th className="py-2.5 pr-4">Email</th>
+                      <th className="py-2.5 pr-4">Role</th>
+                      <th className="py-2.5 pr-4">Status</th>
+                      <th className="py-2.5 pr-4">Manager ID</th>
+                      <th className="py-2.5">Created</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {users.map((u) => (
+                      <tr key={u.id} className="hover:bg-slate-50">
+                        <td className="py-3 pr-4 font-medium text-indigo-700">
+                          <Link to={`/admin/users/${u.id}`} className="hover:underline">
+                            {u.fullName}
+                          </Link>
+                        </td>
+                        <td className="py-3 pr-4 text-slate-700">{u.email}</td>
+                        <td className="py-3 pr-4">
+                          <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-600/20 ring-inset">
+                            {ROLE_LABELS[u.role]}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span
+                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
+                              u.active
+                                ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
+                                : 'bg-slate-100 text-slate-600 ring-slate-500/20'
+                            }`}
+                          >
+                            {u.active ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-4 font-mono text-xs text-slate-500">
+                          {u.managerId ?? '—'}
+                        </td>
+                        <td className="py-3 text-slate-500">{formatDateTime(u.createdAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-slate-100 pt-4 text-xs text-slate-600 sm:flex-row">
+                <span>
+                  Page {usersQuery.data.page + 1} of {Math.max(1, usersQuery.data.totalPages)} (
+                  {usersQuery.data.totalElements} total)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={page === 0}
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={usersQuery.data.last}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </>
           )}
         </section>
       )}
