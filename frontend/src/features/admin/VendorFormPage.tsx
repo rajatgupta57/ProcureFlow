@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { DashboardErrorState, DashboardLoadingState } from '../../components/common/StatePanels';
 import { adminService } from '../../services/adminService';
@@ -38,6 +38,8 @@ type VendorFormValues = z.infer<typeof vendorSchema>;
 export function VendorFormPage() {
   const { vendorId } = useParams<{ vendorId: string }>();
   const isEdit = Boolean(vendorId);
+  const location = useLocation();
+  const basePath = location.pathname.startsWith('/finance') ? '/finance/vendors' : '/admin/vendors';
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -102,8 +104,10 @@ export function VendorFormPage() {
     },
     onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'vendors'] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'vendors'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
-      navigate(`/admin/vendors/${saved.id}`, {
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'finance'] });
+      navigate(`${basePath}/${saved.id}`, {
         replace: true,
         state: { notice: isEdit ? 'Vendor updated.' : `Vendor ${saved.companyName} created.` },
       });
@@ -128,7 +132,7 @@ export function VendorFormPage() {
     <div className="space-y-6">
       <div>
         <Link
-          to={isEdit ? `/admin/vendors/${vendorId}` : '/admin/vendors'}
+          to={isEdit ? `${basePath}/${vendorId}` : basePath}
           className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -272,7 +276,7 @@ export function VendorFormPage() {
 
         <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
           <Link
-            to="/admin/vendors"
+            to={basePath}
             className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             Cancel

@@ -61,7 +61,7 @@ class AuditManagementTest {
     @Test
     void controllerExposesOnlyReadOnlyGetMapping() {
         var mapped = java.util.Arrays.stream(AuditController.class.getDeclaredMethods()).toList();
-        assertEquals(2, mapped.stream().filter(method -> method.isAnnotationPresent(GetMapping.class)).count());
+        assertEquals(3, mapped.stream().filter(method -> method.isAnnotationPresent(GetMapping.class)).count());
         assertTrue(mapped.stream().noneMatch(method -> method.isAnnotationPresent(PostMapping.class)
                 || method.isAnnotationPresent(PutMapping.class) || method.isAnnotationPresent(PatchMapping.class)
                 || method.isAnnotationPresent(DeleteMapping.class)));
@@ -132,6 +132,24 @@ class AuditManagementTest {
         assertEquals("keep-me", json.get("nested").get("safeField").asText());
         assertEquals("INV-2026-001", json.get("invoiceNumber").asText());
         assertEquals(250.00, json.get("amount").asDouble());
+    }
+
+    @Test
+    void validatesActorIdUuidEnrichesActorInfoAndListsActors() {
+        UUID auditor = createUser("AUDITOR");
+        UUID actor = createUser("FINANCE");
+        UUID target = UUID.randomUUID();
+        audit.record(actor, AuditAction.VENDOR_CREATED, "VENDOR", target, Map.of("companyName", "Acme"));
+
+        assertThrows(AuditQueryException.class,
+                () -> audit.searchWithRawActorId(auditor, "not-a-valid-uuid", null, null, null, null, null, 0, 20));
+
+        var filtered = audit.searchWithRawActorId(auditor, actor.toString(), "VENDOR_CREATED", "VENDOR", target, null, null, 0, 20);
+        assertEquals(1, filtered.totalElements());
+        assertEquals("Audit Test FINANCE", filtered.items().getFirst().actorName());
+
+        var actors = audit.listActors(auditor);
+        assertTrue(actors.stream().anyMatch(a -> a.id().equals(actor) && "Audit Test FINANCE".equals(a.fullName())));
     }
 
     private UUID createUser(String role) {

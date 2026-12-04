@@ -87,7 +87,8 @@ class EmployeeServiceTest {
     void createRejectsInvalidManager() {
         UUID managerId = UUID.randomUUID();
         when(employeeRepository.existsByEmailIgnoreCase("alex@example.com")).thenReturn(false);
-        when(employeeRepository.existsByIdAndRoleAndActiveTrue(managerId, EmployeeRole.MANAGER)).thenReturn(false);
+        when(employeeRepository.findByIdAndRoleAndActiveTrue(managerId, EmployeeRole.MANAGER))
+                .thenReturn(Optional.empty());
 
         assertThrows(InvalidManagerException.class, () -> employeeService.create(
                 new EmployeeRequest("Alex", "alex@example.com", "strong-password", managerId)));
@@ -154,7 +155,8 @@ class EmployeeServiceTest {
 
         UUID badManager = UUID.randomUUID();
         when(employeeRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
-        when(employeeRepository.existsByIdAndRoleAndActiveTrue(badManager, EmployeeRole.MANAGER)).thenReturn(false);
+        when(employeeRepository.findByIdAndRoleAndActiveTrue(badManager, EmployeeRole.MANAGER))
+                .thenReturn(Optional.empty());
         assertThrows(InvalidManagerException.class, () -> employeeService.provisionUser(
                 new UserProvisionRequest("New", "new@example.com", "strong-password", EmployeeRole.EMPLOYEE, badManager)));
         verify(passwordEncoder, never()).encode(any());

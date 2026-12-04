@@ -15,8 +15,17 @@ public record EmployeeDashboardResponse(
         Map<PurchaseRequestStatus, Long> countsByStatus,
         BigDecimal totalEstimatedAmount,
         List<RecentPurchaseRequestSummary> recentRequests,
-        List<AuditEventResponse> recentActivity
+        List<AuditEventResponse> recentActivity,
+        long openDiscrepancyCount
 ) {
+    public EmployeeDashboardResponse(
+            long totalRequests,
+            Map<PurchaseRequestStatus, Long> countsByStatus,
+            BigDecimal totalEstimatedAmount,
+            List<RecentPurchaseRequestSummary> recentRequests,
+            List<AuditEventResponse> recentActivity) {
+        this(totalRequests, countsByStatus, totalEstimatedAmount, recentRequests, recentActivity, 0L);
+    }
     public record RecentPurchaseRequestSummary(
             UUID id,
             String requestNumber,

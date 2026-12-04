@@ -79,6 +79,11 @@ export function EmployeeDashboardPage() {
             <MetricCard
               label="Estimated Spend"
               value={formatCurrencyInr(query.data.totalEstimatedAmount)}
+              hint={
+                query.data.openDiscrepancyCount !== undefined
+                  ? `Open Invoice Discrepancies: ${query.data.openDiscrepancyCount}`
+                  : undefined
+              }
               icon={<IndianRupee className="h-4 w-4" />}
             />
           </div>

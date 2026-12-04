@@ -17,8 +17,20 @@ public record AdminDashboardResponse(
         PurchaseOrderSummary purchaseOrders,
         InvoiceSummary invoices,
         PaymentSummary payments,
-        List<AuditEventResponse> recentActivity
+        List<AuditEventResponse> recentActivity,
+        DiscrepancySummary discrepancies,
+        List<MonthlyExpenditurePoint> monthlyExpenditure
 ) {
+    public AdminDashboardResponse(
+            EmployeeSummary employees,
+            VendorSummary vendors,
+            PurchaseRequestSummary purchaseRequests,
+            PurchaseOrderSummary purchaseOrders,
+            InvoiceSummary invoices,
+            PaymentSummary payments,
+            List<AuditEventResponse> recentActivity) {
+        this(employees, vendors, purchaseRequests, purchaseOrders, invoices, payments, recentActivity, null, List.of());
+    }
     public record EmployeeSummary(
             long totalUsers,
             long activeUsers,

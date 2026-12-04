@@ -62,7 +62,7 @@ class VendorServiceTest {
 
         assertFalse(response.isActive());
         verify(vendorRepository).save(vendor);
-        verify(vendorRepository, never()).delete(any());
+        verify(vendorRepository, never()).delete(any(Vendor.class));
     }
 
     @Test

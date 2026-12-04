@@ -2,8 +2,10 @@ package com.procureflow.audit;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.procureflow.audit.dto.AuditActorSummary;
 import com.procureflow.audit.dto.AuditEventPageResponse;
 import com.procureflow.audit.dto.AuditEventResponse;
+import com.procureflow.employee.Employee;
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
 import java.time.Instant;
@@ -12,8 +14,11 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -68,12 +73,31 @@ public class AuditService {
         }
         return value;
     }
+    @Transactional(readOnly = true)
+    public List<AuditActorSummary> listActors(UUID requester) {
+        requireAuditAccess(requester);
+        return employees.findAllByOrderByFullNameAsc().stream()
+                .map(e -> new AuditActorSummary(e.getId(), e.getFullName(), e.getEmail(), e.getRole()))
+                .toList();
+    }
+
     @Transactional(readOnly=true)
     public AuditEventResponse getById(UUID requester, UUID id) {
         requireAuditAccess(requester);
-        return events.findById(id)
-                .map(AuditEventResponse::from)
+        AuditEvent event = events.findById(id)
                 .orElseThrow(() -> new AuditEventNotFoundException(id));
+        Employee actor = employees.findById(event.getActorId()).orElse(null);
+        return AuditEventResponse.from(
+                event,
+                actor != null ? actor.getFullName() : null,
+                actor != null ? actor.getEmail() : null);
+    }
+
+    @Transactional(readOnly=true)
+    public AuditEventPageResponse searchWithRawActorId(UUID requester, String rawActorId, String action, String entityType,
+            UUID entityId, Instant from, Instant to, int page, int size) {
+        UUID actor = parseActorUuid(rawActorId);
+        return search(requester, actor, action, entityType, entityId, from, to, page, size);
     }
 
     @Transactional(readOnly=true)
@@ -97,7 +121,33 @@ public class AuditService {
         };
         var result=events.findAll(specification,
                 PageRequest.of(page,size,Sort.by(Sort.Direction.DESC,"occurredAt").and(Sort.by(Sort.Direction.DESC,"id"))));
-        return new AuditEventPageResponse(result.getContent().stream().map(AuditEventResponse::from).toList(),result.getNumber(),result.getSize(),result.getTotalElements(),result.getTotalPages(),result.isLast());
+        Set<UUID> actorIds = result.getContent().stream().map(AuditEvent::getActorId).collect(Collectors.toSet());
+        Map<UUID, Employee> actorsById = actorIds.isEmpty()
+                ? Map.of()
+                : employees.findAllById(actorIds).stream()
+                        .collect(Collectors.toMap(Employee::getId, Function.identity()));
+        List<AuditEventResponse> items = result.getContent().stream()
+                .map(event -> {
+                    Employee actorUser = actorsById.get(event.getActorId());
+                    return AuditEventResponse.from(
+                            event,
+                            actorUser != null ? actorUser.getFullName() : null,
+                            actorUser != null ? actorUser.getEmail() : null);
+                })
+                .toList();
+        return new AuditEventPageResponse(items,result.getNumber(),result.getSize(),result.getTotalElements(),result.getTotalPages(),result.isLast());
+    }
+
+    private UUID parseActorUuid(String rawActorId) {
+        String normalized = blankToNull(rawActorId);
+        if (normalized == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(normalized);
+        } catch (IllegalArgumentException ex) {
+            throw new AuditQueryException("actorId must be a valid UUID");
+        }
     }
     private void requireAuditAccess(UUID requester) {
         if (!employees.existsByIdAndRoleAndActiveTrue(requester, EmployeeRole.AUDITOR)

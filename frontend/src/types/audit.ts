@@ -1,3 +1,4 @@
+import type { EmployeeRole } from './auth';
 import type { AuditEventResponse } from './dashboard';
 
 export const AUDIT_ACTIONS = [
@@ -8,6 +9,7 @@ export const AUDIT_ACTIONS = [
   'PURCHASE_REQUEST_REJECTED',
   'PURCHASE_ORDER_CREATED',
   'PURCHASE_ORDER_STATUS_CHANGED',
+  'PURCHASE_ORDER_REPLACED',
   'INVOICE_REGISTERED',
   'INVOICE_PROCESSED',
   'INVOICE_STATUS_CHANGED',
@@ -18,6 +20,16 @@ export const AUDIT_ACTIONS = [
   'VENDOR_UPLOAD_LINK_REVOKED',
   'VENDOR_UPLOAD_LINK_REGENERATED',
   'VENDOR_INVOICE_UPLOADED',
+  'SYSTEM_SETTING_UPDATED',
+  'USER_CREATED',
+  'USER_UPDATED',
+  'USER_ROLE_CHANGED',
+  'USER_DEACTIVATED',
+  'USER_REACTIVATED',
+  'VENDOR_CREATED',
+  'VENDOR_UPDATED',
+  'VENDOR_DEACTIVATED',
+  'VENDOR_REACTIVATED',
 ] as const;
 
 export const AUDIT_ENTITY_TYPES = [
@@ -26,7 +38,17 @@ export const AUDIT_ENTITY_TYPES = [
   'INVOICE',
   'PAYMENT',
   'VENDOR_UPLOAD_LINK',
+  'SYSTEM_SETTING',
+  'USER',
+  'VENDOR',
 ] as const;
+
+export interface AuditActorSummary {
+  id: string;
+  fullName: string;
+  email: string;
+  role: EmployeeRole;
+}
 
 export interface AuditEventPageResponse {
   items: AuditEventResponse[];

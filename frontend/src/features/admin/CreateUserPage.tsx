@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
@@ -28,6 +28,11 @@ type CreateUserValues = z.infer<typeof createUserSchema>;
 export function CreateUserPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
+  const managersQuery = useQuery({
+    queryKey: ['admin', 'active-managers'],
+    queryFn: () => adminService.listActiveManagers(),
+  });
 
   const {
     register,
@@ -155,15 +160,33 @@ export function CreateUserPage() {
 
           <div>
             <label htmlFor="user-manager" className="block text-sm font-medium text-slate-700">
-              Assigned Manager ID (optional UUID)
+              Assigned Manager (optional)
             </label>
-            <input
+            <select
               id="user-manager"
-              type="text"
-              placeholder="Active MANAGER UUID"
+              disabled={managersQuery.isLoading}
               {...register('managerId')}
-              className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-            />
+              className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-50"
+            >
+              <option value="">No Manager</option>
+              {(managersQuery.data ?? []).map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.fullName} ({m.email})
+                </option>
+              ))}
+            </select>
+            {managersQuery.isError && (
+              <div className="mt-1 flex items-center justify-between text-xs text-red-600">
+                <span>Unable to load active managers.</span>
+                <button
+                  type="button"
+                  onClick={() => managersQuery.refetch()}
+                  className="font-medium underline"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
             {errors.managerId && <p className="mt-1 text-xs text-red-600">{errors.managerId.message}</p>}
           </div>
         </div>

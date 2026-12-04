@@ -15,8 +15,18 @@ public record FinanceDashboardResponse(
         InvoiceSummary invoices,
         PaymentSummary payments,
         List<VendorSpendSummary> spendByVendor,
-        List<PendingPaymentInvoiceSummary> recentPendingPayments
+        List<PendingPaymentInvoiceSummary> recentPendingPayments,
+        DiscrepancySummary discrepancies,
+        List<MonthlyExpenditurePoint> monthlyExpenditure
 ) {
+    public FinanceDashboardResponse(
+            PurchaseOrderSummary purchaseOrders,
+            InvoiceSummary invoices,
+            PaymentSummary payments,
+            List<VendorSpendSummary> spendByVendor,
+            List<PendingPaymentInvoiceSummary> recentPendingPayments) {
+        this(purchaseOrders, invoices, payments, spendByVendor, recentPendingPayments, null, List.of());
+    }
     public record PurchaseOrderSummary(
             long totalCount,
             Map<PurchaseOrderStatus, Long> countsByStatus,

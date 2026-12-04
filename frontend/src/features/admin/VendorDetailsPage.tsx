@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft, Ban, CheckCircle2, Pencil } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Ban, CheckCircle2, Pencil, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { DashboardErrorState, DashboardLoadingState } from '../../components/common/StatePanels';
@@ -10,11 +10,13 @@ import { ApiError } from '../../services/apiClient';
 export function VendorDetailsPage() {
   const { vendorId } = useParams<{ vendorId: string }>();
   const location = useLocation();
+  const basePath = location.pathname.startsWith('/finance') ? '/finance/vendors' : '/admin/vendors';
   const queryClient = useQueryClient();
 
   const initialNotice = (location.state as { notice?: string } | null)?.notice ?? null;
   const [notice, setNotice] = useState<string | null>(initialNotice);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const [confirmReactivate, setConfirmReactivate] = useState(false);
 
   const vendorQuery = useQuery({
     queryKey: ['admin', 'vendors', 'detail', vendorId],
@@ -29,14 +31,31 @@ export function VendorDetailsPage() {
       setNotice(`Vendor ${updated.companyName} deactivated.`);
       queryClient.setQueryData(['admin', 'vendors', 'detail', vendorId], updated);
       queryClient.invalidateQueries({ queryKey: ['admin', 'vendors'] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'vendors'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'finance'] });
     },
   });
+
+  const reactivateMutation = useMutation({
+    mutationFn: () => adminService.reactivateVendor(vendorId!),
+    onSuccess: (updated) => {
+      setConfirmReactivate(false);
+      setNotice(`Vendor ${updated.companyName} reactivated.`);
+      queryClient.setQueryData(['admin', 'vendors', 'detail', vendorId], updated);
+      queryClient.invalidateQueries({ queryKey: ['admin', 'vendors'] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'vendors'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'finance'] });
+    },
+  });
+
+  const actionError = deactivateMutation.error ?? reactivateMutation.error;
 
   return (
     <div className="space-y-6">
       <Link
-        to="/admin/vendors"
+        to={basePath}
         className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
       >
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -53,16 +72,16 @@ export function VendorDetailsPage() {
         </div>
       )}
 
-      {deactivateMutation.isError && (
+      {actionError && (
         <div
           role="alert"
           className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
         >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            {deactivateMutation.error instanceof ApiError
-              ? deactivateMutation.error.message
-              : 'Unable to deactivate vendor.'}
+            {actionError instanceof ApiError
+              ? actionError.message
+              : 'Unable to update vendor status.'}
           </span>
         </div>
       )}
@@ -98,13 +117,13 @@ export function VendorDetailsPage() {
 
             <div className="flex items-center gap-2">
               <Link
-                to={`/admin/vendors/${vendorQuery.data.id}/edit`}
+                to={`${basePath}/${vendorQuery.data.id}/edit`}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 Edit Vendor
               </Link>
-              {vendorQuery.data.isActive && (
+              {vendorQuery.data.isActive ? (
                 <button
                   type="button"
                   onClick={() => setConfirmDeactivate(true)}
@@ -112,6 +131,15 @@ export function VendorDetailsPage() {
                 >
                   <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                   Deactivate
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReactivate(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Reactivate
                 </button>
               )}
             </div>
@@ -173,6 +201,35 @@ export function VendorDetailsPage() {
                 className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-60"
               >
                 Confirm Deactivate
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmReactivate && vendorQuery.data && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
+            <h2 className="text-base font-semibold text-slate-900">Reactivate Vendor</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Reactivate <span className="font-medium text-slate-900">{vendorQuery.data.companyName}</span>? They will
+              become selectable again for new purchase requests and purchase orders.
+            </p>
+            <div className="mt-5 flex justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmReactivate(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={reactivateMutation.isPending}
+                onClick={() => reactivateMutation.mutate()}
+                className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                Confirm Reactivate
               </button>
             </div>
           </div>

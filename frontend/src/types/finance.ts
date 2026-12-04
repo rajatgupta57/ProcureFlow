@@ -16,6 +16,15 @@ export interface VendorResponse {
   updatedAt: string;
 }
 
+export interface VendorPageResponse {
+  content: VendorResponse[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  last: boolean;
+}
+
 export interface PurchaseOrderItemRequest {
   purchaseRequestItemId: string;
   unitPrice: number;

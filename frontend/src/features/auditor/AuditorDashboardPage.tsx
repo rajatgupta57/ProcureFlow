@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AuditActivityTable } from '../../components/common/AuditActivityTable';
 import { DateRangeFilterBar } from '../../components/common/DateRangeFilterBar';
+import { DiscrepancyStatsPanel } from '../../components/common/DiscrepancyStatsPanel';
 import { MetricCard } from '../../components/common/MetricCard';
+import { MonthlyExpenditurePanel } from '../../components/common/MonthlyExpenditurePanel';
 import { DashboardErrorState, DashboardLoadingState } from '../../components/common/StatePanels';
 import { formatCurrencyInr, formatEnumLabel } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
@@ -106,6 +108,10 @@ export function AuditorDashboardPage() {
               </div>
             </section>
           </div>
+
+          <MonthlyExpenditurePanel data={query.data.monthlyExpenditure} />
+
+          <DiscrepancyStatsPanel discrepancies={query.data.discrepancies} />
 
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <h2 className="text-sm font-semibold text-slate-900">Recent Audit Events</h2>

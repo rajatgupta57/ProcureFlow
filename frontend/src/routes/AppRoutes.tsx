@@ -76,6 +76,10 @@ export function AppRoutes() {
           <Route path="/finance/invoices" element={<InvoicesListPage />} />
           <Route path="/finance/invoices/:invoiceId" element={<InvoiceDetailsPage />} />
           <Route path="/finance/payments" element={<PaymentsListPage />} />
+          <Route path="/finance/vendors" element={<VendorsListPage />} />
+          <Route path="/finance/vendors/new" element={<VendorFormPage />} />
+          <Route path="/finance/vendors/:vendorId" element={<VendorDetailsPage />} />
+          <Route path="/finance/vendors/:vendorId/edit" element={<VendorFormPage />} />
         </Route>
       </Route>
 

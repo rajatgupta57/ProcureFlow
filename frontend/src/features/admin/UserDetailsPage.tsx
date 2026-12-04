@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft, CheckCircle2, Info, UserX } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, UserCheck, UserX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useParams } from 'react-router-dom';
@@ -11,7 +11,7 @@ import { adminService } from '../../services/adminService';
 import { ApiError } from '../../services/apiClient';
 import { EMPLOYEE_ROLES, ROLE_LABELS, type EmployeeRole } from '../../types/auth';
 
-const updateEmployeeSchema = z.object({
+const updateUserSchema = z.object({
   fullName: z.string().trim().min(1, 'Full name is required').max(100),
   email: z.string().trim().min(1, 'Email is required').email('Enter a valid email').max(150),
   managerId: z
@@ -29,6 +29,7 @@ export function UserDetailsPage() {
   const [selectedRole, setSelectedRole] = useState<EmployeeRole>('EMPLOYEE');
   const [confirmRole, setConfirmRole] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const [confirmReactivate, setConfirmReactivate] = useState(false);
 
   const userQuery = useQuery({
     queryKey: ['admin', 'users', 'detail', userId],
@@ -37,8 +38,13 @@ export function UserDetailsPage() {
     retry: false,
   });
 
-  const form = useForm<z.infer<typeof updateEmployeeSchema>>({
-    resolver: zodResolver(updateEmployeeSchema),
+  const managersQuery = useQuery({
+    queryKey: ['admin', 'active-managers'],
+    queryFn: () => adminService.listActiveManagers(),
+  });
+
+  const form = useForm<z.infer<typeof updateUserSchema>>({
+    resolver: zodResolver(updateUserSchema),
     defaultValues: { fullName: '', email: '', managerId: '' },
   });
 
@@ -54,20 +60,18 @@ export function UserDetailsPage() {
   }, [userQuery.data, form]);
 
   const updateMutation = useMutation({
-    mutationFn: (values: z.infer<typeof updateEmployeeSchema>) =>
-      adminService.updateEmployee(userId!, {
+    mutationFn: (values: z.infer<typeof updateUserSchema>) =>
+      adminService.updateUser(userId!, {
         fullName: values.fullName.trim(),
         email: values.email.trim(),
         managerId: values.managerId?.trim() ? values.managerId.trim() : null,
       }),
     onSuccess: (updated) => {
-      setNotice('Employee profile updated.');
-      queryClient.setQueryData(['admin', 'users', 'detail', userId], {
-        ...updated,
-        role: userQuery.data?.role ?? 'EMPLOYEE',
-      });
+      setNotice('User profile updated.');
+      queryClient.setQueryData(['admin', 'users', 'detail', userId], updated);
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'employees'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'active-managers'] });
     },
   });
 
@@ -80,27 +84,44 @@ export function UserDetailsPage() {
       queryClient.setQueryData(['admin', 'users', 'detail', userId], updated);
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'employees'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'active-managers'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
     },
   });
 
   const deactivateMutation = useMutation({
-    mutationFn: () => adminService.deactivateEmployee(userId!),
+    mutationFn: () => adminService.deactivateUser(userId!),
     onSuccess: (updated) => {
       setConfirmDeactivate(false);
       setNotice(`Account ${updated.email} has been deactivated.`);
-      queryClient.setQueryData(['admin', 'users', 'detail', userId], {
-        ...updated,
-        role: userQuery.data?.role ?? 'EMPLOYEE',
-      });
+      queryClient.setQueryData(['admin', 'users', 'detail', userId], updated);
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'employees'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'active-managers'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
     },
   });
 
-  const actionError = updateMutation.error ?? roleMutation.error ?? deactivateMutation.error;
-  const isEmployee = userQuery.data?.role === 'EMPLOYEE';
+  const reactivateMutation = useMutation({
+    mutationFn: () => adminService.reactivateUser(userId!),
+    onSuccess: (updated) => {
+      setConfirmReactivate(false);
+      setNotice(`Account ${updated.email} has been reactivated.`);
+      queryClient.setQueryData(['admin', 'users', 'detail', userId], updated);
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'employees'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'active-managers'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
+    },
+  });
+
+  const actionError =
+    updateMutation.error ?? roleMutation.error ?? deactivateMutation.error ?? reactivateMutation.error;
+
+  const availableManagers = (managersQuery.data ?? []).filter((m) => m.id !== userId);
+  const currentManagerId = userQuery.data?.managerId ?? null;
+  const currentManagerMissingFromActive =
+    Boolean(currentManagerId) && !availableManagers.some((m) => m.id === currentManagerId);
 
   return (
     <div className="space-y-6">
@@ -165,7 +186,7 @@ export function UserDetailsPage() {
                 <p className="mt-1 text-sm text-slate-600">{userQuery.data.email}</p>
                 <p className="mt-1 font-mono text-xs text-slate-500">ID: {userQuery.data.id}</p>
               </div>
-              {isEmployee && userQuery.data.active && (
+              {userQuery.data.active ? (
                 <button
                   type="button"
                   onClick={() => setConfirmDeactivate(true)}
@@ -173,6 +194,15 @@ export function UserDetailsPage() {
                 >
                   <UserX className="h-3.5 w-3.5" aria-hidden="true" />
                   Deactivate Account
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReactivate(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                >
+                  <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  Reactivate Account
                 </button>
               )}
             </div>
@@ -185,8 +215,12 @@ export function UserDetailsPage() {
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">Manager ID</dt>
-                <dd className="mt-1 font-mono text-slate-800">{userQuery.data.managerId ?? '—'}</dd>
+                <dt className="text-slate-500">Assigned Manager</dt>
+                <dd className="mt-1 text-slate-800">
+                  {currentManagerId
+                    ? (availableManagers.find((m) => m.id === currentManagerId)?.fullName ?? currentManagerId)
+                    : '—'}
+                </dd>
               </div>
               <div>
                 <dt className="text-slate-500">Created At</dt>
@@ -200,79 +234,88 @@ export function UserDetailsPage() {
           </section>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {isEmployee ? (
-              <form
-                onSubmit={form.handleSubmit((values) => updateMutation.mutate(values))}
-                noValidate
-                className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
-              >
-                <h2 className="text-sm font-semibold text-slate-900">Edit Employee Profile</h2>
-                <div className="mt-4 space-y-3">
-                  <div>
-                    <label htmlFor="edit-emp-name" className="block text-xs font-medium text-slate-700">
-                      Full Name
-                    </label>
-                    <input
-                      id="edit-emp-name"
-                      type="text"
-                      {...form.register('fullName')}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                    />
-                    {form.formState.errors.fullName && (
-                      <p className="mt-1 text-xs text-red-600">{form.formState.errors.fullName.message}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label htmlFor="edit-emp-email" className="block text-xs font-medium text-slate-700">
-                      Email
-                    </label>
-                    <input
-                      id="edit-emp-email"
-                      type="email"
-                      {...form.register('email')}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                    />
-                    {form.formState.errors.email && (
-                      <p className="mt-1 text-xs text-red-600">{form.formState.errors.email.message}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label htmlFor="edit-emp-mgr" className="block text-xs font-medium text-slate-700">
-                      Manager ID (UUID)
-                    </label>
-                    <input
-                      id="edit-emp-mgr"
-                      type="text"
-                      {...form.register('managerId')}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs"
-                    />
-                    {form.formState.errors.managerId && (
-                      <p className="mt-1 text-xs text-red-600">{form.formState.errors.managerId.message}</p>
-                    )}
-                  </div>
+            <form
+              onSubmit={form.handleSubmit((values) => updateMutation.mutate(values))}
+              noValidate
+              className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+            >
+              <h2 className="text-sm font-semibold text-slate-900">Edit User Profile</h2>
+              <div className="mt-4 space-y-3">
+                <div>
+                  <label htmlFor="edit-emp-name" className="block text-xs font-medium text-slate-700">
+                    Full Name
+                  </label>
+                  <input
+                    id="edit-emp-name"
+                    type="text"
+                    {...form.register('fullName')}
+                    className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                  />
+                  {form.formState.errors.fullName && (
+                    <p className="mt-1 text-xs text-red-600">{form.formState.errors.fullName.message}</p>
+                  )}
                 </div>
-                <div className="mt-4 flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={updateMutation.isPending}
-                    className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+                <div>
+                  <label htmlFor="edit-emp-email" className="block text-xs font-medium text-slate-700">
+                    Email
+                  </label>
+                  <input
+                    id="edit-emp-email"
+                    type="email"
+                    {...form.register('email')}
+                    className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                  />
+                  {form.formState.errors.email && (
+                    <p className="mt-1 text-xs text-red-600">{form.formState.errors.email.message}</p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="edit-emp-mgr" className="block text-xs font-medium text-slate-700">
+                    Assigned Manager (optional)
+                  </label>
+                  <select
+                    id="edit-emp-mgr"
+                    disabled={managersQuery.isLoading}
+                    {...form.register('managerId')}
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:bg-slate-50"
                   >
-                    Save Profile
-                  </button>
+                    <option value="">No Manager</option>
+                    {currentManagerMissingFromActive && currentManagerId && (
+                      <option value={currentManagerId}>Current Manager ({currentManagerId})</option>
+                    )}
+                    {availableManagers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.fullName} ({m.email})
+                      </option>
+                    ))}
+                  </select>
+                  {managersQuery.isError && (
+                    <div className="mt-1 flex items-center justify-between text-xs text-red-600">
+                      <span>Unable to load active managers.</span>
+                      <button
+                        type="button"
+                        onClick={() => managersQuery.refetch()}
+                        className="font-medium underline"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+                  {form.formState.errors.managerId && (
+                    <p className="mt-1 text-xs text-red-600">{form.formState.errors.managerId.message}</p>
+                  )}
                 </div>
-              </form>
-            ) : (
-              <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-                <h2 className="text-sm font-semibold text-slate-900">Employee Lifecycle Actions</h2>
-                <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
-                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-                  <span>
-                    Profile editing and account deactivation are currently supported only for{' '}
-                    <strong>Employee</strong> accounts. Role assignment remains available for all user roles.
-                  </span>
-                </div>
-              </section>
-            )}
+              </div>
+              <div className="mt-4 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={updateMutation.isPending}
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  Save Profile
+                </button>
+              </div>
+            </form>
 
             <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
               <h2 className="text-sm font-semibold text-slate-900">Role Assignment</h2>
@@ -344,7 +387,7 @@ export function UserDetailsPage() {
       {confirmDeactivate && userQuery.data && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">Deactivate Employee</h2>
+            <h2 className="text-base font-semibold text-slate-900">Deactivate Account</h2>
             <p className="mt-2 text-sm text-slate-600">
               Deactivate <span className="font-medium text-slate-900">{userQuery.data.email}</span>? Their active
               tokens will immediately stop working.
@@ -364,6 +407,35 @@ export function UserDetailsPage() {
                 className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-60"
               >
                 Confirm Deactivate
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmReactivate && userQuery.data && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
+            <h2 className="text-base font-semibold text-slate-900">Reactivate Account</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Reactivate <span className="font-medium text-slate-900">{userQuery.data.email}</span>? They will be able
+              to sign in again with their existing credentials.
+            </p>
+            <div className="mt-5 flex justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmReactivate(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={reactivateMutation.isPending}
+                onClick={() => reactivateMutation.mutate()}
+                className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                Confirm Reactivate
               </button>
             </div>
           </div>

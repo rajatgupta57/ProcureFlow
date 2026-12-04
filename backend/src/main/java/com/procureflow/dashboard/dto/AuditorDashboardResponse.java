@@ -11,8 +11,16 @@ import java.util.Map;
 public record AuditorDashboardResponse(
         ProcurementOverview procurementOverview,
         AuditSummary auditSummary,
-        List<AuditEventResponse> recentAuditEvents
+        List<AuditEventResponse> recentAuditEvents,
+        DiscrepancySummary discrepancies,
+        List<MonthlyExpenditurePoint> monthlyExpenditure
 ) {
+    public AuditorDashboardResponse(
+            ProcurementOverview procurementOverview,
+            AuditSummary auditSummary,
+            List<AuditEventResponse> recentAuditEvents) {
+        this(procurementOverview, auditSummary, recentAuditEvents, null, List.of());
+    }
     public record ProcurementOverview(
             long totalPurchaseRequests,
             Map<PurchaseRequestStatus, Long> purchaseRequestCountsByStatus,

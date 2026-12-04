@@ -1,10 +1,15 @@
 import { apiClient } from './apiClient';
-import type { AuditEventFilters, AuditEventPageResponse } from '../types/audit';
+import type { AuditActorSummary, AuditEventFilters, AuditEventPageResponse } from '../types/audit';
 import type { AuditEventResponse } from '../types/dashboard';
 
 export const auditService = {
   async getById(id: string): Promise<AuditEventResponse> {
     const { data } = await apiClient.get<AuditEventResponse>(`/api/v1/audit-events/${id}`);
+    return data;
+  },
+
+  async listActors(): Promise<AuditActorSummary[]> {
+    const { data } = await apiClient.get<AuditActorSummary[]>('/api/v1/audit-events/actors');
     return data;
   },
 

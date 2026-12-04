@@ -34,6 +34,7 @@ const ROLE_NAV_ITEMS: Record<EmployeeRole, Array<{ label: string; to: string; ic
   ],
   FINANCE: [
     { label: 'Dashboard', to: ROLE_DASHBOARD_PATHS.FINANCE, icon: LayoutDashboard },
+    { label: 'Vendors', to: '/finance/vendors', icon: Building2 },
     { label: 'Purchase Orders', to: '/finance/purchase-orders', icon: FileSpreadsheet },
     { label: 'Invoices', to: '/finance/invoices', icon: Receipt },
     { label: 'Payments', to: '/finance/payments', icon: CreditCard },

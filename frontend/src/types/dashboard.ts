@@ -15,11 +15,37 @@ export interface DashboardFilterParams {
 export interface AuditEventResponse {
   id: string;
   actorId: string;
+  actorName?: string | null;
+  actorEmail?: string | null;
   action: string;
   entityType: string;
   entityId: string;
   occurredAt: string;
   details: string;
+}
+
+export interface RecentDiscrepancyAlert {
+  discrepancyId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  vendorName: string;
+  discrepancyType: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface DiscrepancySummary {
+  openCount: number;
+  agingOpenCount: number;
+  resolvedInPeriodCount: number;
+  openByType: Record<string, number>;
+  recentOpen: RecentDiscrepancyAlert[];
+}
+
+export interface MonthlyExpenditurePoint {
+  month: string;
+  verifiedInvoicedAmount: number;
+  paidAmount: number;
 }
 
 export interface RecentPurchaseRequestSummary {
@@ -40,6 +66,7 @@ export interface EmployeeDashboardResponse {
   totalEstimatedAmount: number;
   recentRequests: RecentPurchaseRequestSummary[];
   recentActivity: AuditEventResponse[];
+  openDiscrepancyCount?: number;
 }
 
 export interface PendingApprovalSummary {
@@ -68,6 +95,7 @@ export interface ManagerDashboardResponse {
   decisionCountsByType: Record<ApprovalDecisionType, number>;
   pendingRequests: PendingApprovalSummary[];
   recentDecisions: RecentDecisionSummary[];
+  teamOpenDiscrepancyCount?: number;
 }
 
 export interface VendorSpendSummary {
@@ -107,6 +135,8 @@ export interface FinanceDashboardResponse {
   };
   spendByVendor: VendorSpendSummary[];
   recentPendingPayments: PendingPaymentInvoiceSummary[];
+  discrepancies?: DiscrepancySummary | null;
+  monthlyExpenditure?: MonthlyExpenditurePoint[];
 }
 
 export interface AuditorDashboardResponse {
@@ -126,6 +156,8 @@ export interface AuditorDashboardResponse {
     countsByEntityType: Record<string, number>;
   };
   recentAuditEvents: AuditEventResponse[];
+  discrepancies?: DiscrepancySummary | null;
+  monthlyExpenditure?: MonthlyExpenditurePoint[];
 }
 
 export interface AdminDashboardResponse {
@@ -161,4 +193,6 @@ export interface AdminDashboardResponse {
     outstandingPayableAmount: number;
   };
   recentActivity: AuditEventResponse[];
+  discrepancies?: DiscrepancySummary | null;
+  monthlyExpenditure?: MonthlyExpenditurePoint[];
 }

@@ -11,7 +11,7 @@ import type {
   UserResponse,
   VendorRequest,
 } from '../types/admin';
-import type { VendorResponse } from '../types/finance';
+import type { VendorPageResponse, VendorResponse } from '../types/finance';
 
 export const adminService = {
   async listUsers(filters: UserDirectoryFilters = {}): Promise<UserPageResponse> {
@@ -28,6 +28,26 @@ export const adminService = {
 
   async getUser(id: string): Promise<UserResponse> {
     const { data } = await apiClient.get<UserResponse>(`/api/v1/users/${id}`);
+    return data;
+  },
+
+  async listActiveManagers(): Promise<UserResponse[]> {
+    const { data } = await apiClient.get<UserResponse[]>('/api/v1/users/managers/active');
+    return data;
+  },
+
+  async updateUser(id: string, payload: EmployeeUpdateRequest): Promise<UserResponse> {
+    const { data } = await apiClient.put<UserResponse>(`/api/v1/users/${id}`, payload);
+    return data;
+  },
+
+  async deactivateUser(id: string): Promise<UserResponse> {
+    const { data } = await apiClient.patch<UserResponse>(`/api/v1/users/${id}/deactivate`);
+    return data;
+  },
+
+  async reactivateUser(id: string): Promise<UserResponse> {
+    const { data } = await apiClient.patch<UserResponse>(`/api/v1/users/${id}/reactivate`);
     return data;
   },
 
@@ -61,8 +81,18 @@ export const adminService = {
     return data;
   },
 
-  async listVendors(): Promise<VendorResponse[]> {
-    const { data } = await apiClient.get<VendorResponse[]>('/api/v1/vendors');
+  async listVendors(params?: { active?: boolean; search?: string }): Promise<VendorResponse[]> {
+    const { data } = await apiClient.get<VendorResponse[]>('/api/v1/vendors', { params });
+    return data;
+  },
+
+  async searchVendors(params: {
+    active?: boolean;
+    search?: string;
+    page?: number;
+    size?: number;
+  }): Promise<VendorPageResponse> {
+    const { data } = await apiClient.get<VendorPageResponse>('/api/v1/vendors/search', { params });
     return data;
   },
 
@@ -83,6 +113,11 @@ export const adminService = {
 
   async deactivateVendor(id: string): Promise<VendorResponse> {
     const { data } = await apiClient.patch<VendorResponse>(`/api/v1/vendors/${id}/deactivate`);
+    return data;
+  },
+
+  async reactivateVendor(id: string): Promise<VendorResponse> {
+    const { data } = await apiClient.patch<VendorResponse>(`/api/v1/vendors/${id}/reactivate`);
     return data;
   },
 

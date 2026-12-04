@@ -15,8 +15,17 @@ public record ManagerDashboardResponse(
         long totalDecisions,
         Map<ApprovalDecisionType, Long> decisionCountsByType,
         List<PendingApprovalSummary> pendingRequests,
-        List<RecentDecisionSummary> recentDecisions
+        List<RecentDecisionSummary> recentDecisions,
+        long teamOpenDiscrepancyCount
 ) {
+    public ManagerDashboardResponse(
+            long pendingApprovalCount,
+            long totalDecisions,
+            Map<ApprovalDecisionType, Long> decisionCountsByType,
+            List<PendingApprovalSummary> pendingRequests,
+            List<RecentDecisionSummary> recentDecisions) {
+        this(pendingApprovalCount, totalDecisions, decisionCountsByType, pendingRequests, recentDecisions, 0L);
+    }
     public record PendingApprovalSummary(
             UUID requestId,
             String requestNumber,

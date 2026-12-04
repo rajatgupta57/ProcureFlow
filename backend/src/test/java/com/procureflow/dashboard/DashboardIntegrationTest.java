@@ -17,6 +17,8 @@ import com.procureflow.employee.EmployeeRole;
 import com.procureflow.invoice.Invoice;
 import com.procureflow.invoice.InvoiceRepository;
 import com.procureflow.invoice.InvoiceStatus;
+import com.procureflow.invoice.processing.InvoiceDiscrepancy;
+import com.procureflow.invoice.processing.InvoiceDiscrepancyRepository;
 import com.procureflow.managerapproval.ApprovalDecision;
 import com.procureflow.managerapproval.ApprovalDecisionRepository;
 import com.procureflow.managerapproval.ApprovalDecisionType;
@@ -80,6 +82,7 @@ class DashboardIntegrationTest {
     @Autowired private PaymentRepository payments;
     @Autowired private AuditEventRepository auditEvents;
     @Autowired private AuditService audit;
+    @Autowired private InvoiceDiscrepancyRepository discrepancies;
     @Autowired private JdbcTemplate jdbc;
 
     @Test
@@ -227,6 +230,78 @@ class DashboardIntegrationTest {
                         || m.isAnnotationPresent(PutMapping.class)
                         || m.isAnnotationPresent(PatchMapping.class)
                         || m.isAnnotationPresent(DeleteMapping.class)));
+    }
+
+    @Test
+    void aggregatesDiscrepancyStatsAndDistinctMonthlyVerifiedVsPaidExpenditure() throws Exception {
+        Employee manager = createUser("disc-mgr", EmployeeRole.MANAGER, null);
+        Employee employee = createUser("disc-emp", EmployeeRole.EMPLOYEE, manager.getId());
+        Employee otherEmployee = createUser("disc-other", EmployeeRole.EMPLOYEE, manager.getId());
+        Employee finance = createUser("disc-fin", EmployeeRole.FINANCE, null);
+        Employee auditor = createUser("disc-aud", EmployeeRole.AUDITOR, null);
+        Vendor vendor = createVendor();
+
+        PurchaseRequest pr1 = createRequest(employee, manager, vendor, new BigDecimal("600.00"));
+        pr1.approve();
+        requests.saveAndFlush(pr1);
+        PurchaseOrder po1 = new PurchaseOrder(UUID.randomUUID(), "PO-EXP-" + UUID.randomUUID().toString().substring(0, 6),
+                pr1, vendor, finance, LocalDate.of(2026, 4, 5),
+                List.of(new PurchaseOrder.PurchaseOrderItemData("Item", null, BigDecimal.ONE,
+                        new BigDecimal("600.00"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("600.00"))),
+                new BigDecimal("600.00"), BigDecimal.ZERO, new BigDecimal("600.00"));
+        po1.transitionTo(PurchaseOrderStatus.SENT);
+        orders.saveAndFlush(po1);
+
+        Invoice verifiedInv = new Invoice(UUID.randomUUID(), "INV-EXP-1", po1, vendor,
+                LocalDate.of(2026, 4, 10), null, new BigDecimal("600.00"), BigDecimal.ZERO,
+                "ref1.pdf", "ref1.pdf", 100L);
+        verifiedInv.transitionTo(InvoiceStatus.UNDER_REVIEW);
+        verifiedInv.transitionTo(InvoiceStatus.VERIFIED);
+        invoices.saveAndFlush(verifiedInv);
+
+        payments.saveAndFlush(new Payment(UUID.randomUUID(), verifiedInv, "UTR-EXP-1",
+                LocalDate.of(2026, 5, 12), new BigDecimal("250.00"), PaymentMethod.BANK_TRANSFER, null, finance));
+
+        long baselineOpen = discrepancies.countByStatus("OPEN");
+        long baselinePriceVariance = discrepancies.countOpenGroupedByType().stream()
+                .filter(row -> "PRICE_VARIANCE".equals(row[0]))
+                .mapToLong(row -> ((Number) row[1]).longValue())
+                .sum();
+
+        discrepancies.saveAndFlush(new InvoiceDiscrepancy(verifiedInv.getId(), "PRICE_VARIANCE",
+                "600.00", "650.00", "Unit price variance"));
+
+        mvc.perform(auth(get("/api/v1/dashboard/finance")
+                        .param("fromDate", "2026-04-01")
+                        .param("toDate", "2026-05-31"), finance))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.discrepancies.openCount").value(baselineOpen + 1))
+                .andExpect(jsonPath("$.discrepancies.openByType.PRICE_VARIANCE").value(baselinePriceVariance + 1))
+                .andExpect(jsonPath("$.monthlyExpenditure[0].month").value("2026-04"))
+                .andExpect(jsonPath("$.monthlyExpenditure[0].verifiedInvoicedAmount").value(600.00))
+                .andExpect(jsonPath("$.monthlyExpenditure[0].paidAmount").value(0.00))
+                .andExpect(jsonPath("$.monthlyExpenditure[1].month").value("2026-05"))
+                .andExpect(jsonPath("$.monthlyExpenditure[1].verifiedInvoicedAmount").value(0.00))
+                .andExpect(jsonPath("$.monthlyExpenditure[1].paidAmount").value(250.00));
+
+        mvc.perform(auth(get("/api/v1/dashboard/auditor")
+                        .param("fromDate", "2026-04-01")
+                        .param("toDate", "2026-05-31"), auditor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.discrepancies.openCount").value(baselineOpen + 1))
+                .andExpect(jsonPath("$.monthlyExpenditure.length()").value(2));
+
+        // Employee isolation: employee sees 1 open discrepancy, otherEmployee sees 0
+        mvc.perform(auth(get("/api/v1/dashboard/employee"), employee))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openDiscrepancyCount").value(1));
+        mvc.perform(auth(get("/api/v1/dashboard/employee"), otherEmployee))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openDiscrepancyCount").value(0));
+
+        mvc.perform(auth(get("/api/v1/dashboard/manager"), manager))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.teamOpenDiscrepancyCount").value(1));
     }
 
     private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder request, Employee user) {

@@ -36,4 +36,14 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     @Query("select p.invoice.vendor.id, coalesce(sum(p.amount), 0) from Payment p where p.status = com.procureflow.payment.PaymentStatus.RECORDED and p.createdAt >= :from and p.createdAt < :to group by p.invoice.vendor.id")
     List<Object[]> sumRecordedPaymentsByVendor(@Param("from") Instant from, @Param("to") Instant to);
+
+    @Query(value = "select to_char(date_trunc('month', p.payment_date), 'YYYY-MM') as ym, "
+            + "coalesce(sum(p.amount), 0) "
+            + "from payments p "
+            + "where p.status = 'RECORDED' "
+            + "and p.payment_date >= :fromDate and p.payment_date <= :toDate "
+            + "group by ym order by ym asc", nativeQuery = true)
+    List<Object[]> sumMonthlyRecordedPayments(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate);
 }

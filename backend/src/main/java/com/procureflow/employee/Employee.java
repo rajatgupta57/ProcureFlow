@@ -63,6 +63,8 @@ public class Employee {
 
     public void deactivate() { this.active = false; }
 
+    public void activate() { this.active = true; }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();

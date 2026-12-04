@@ -82,7 +82,7 @@ export function UsersListPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             <UserCog className="h-4 w-4" aria-hidden="true" />
-            Update Role by ID
+            Quick Role Update
           </button>
           <Link
             to="/admin/users/new"
@@ -120,19 +120,24 @@ export function UsersListPage() {
           noValidate
           className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
         >
-          <h2 className="text-sm font-semibold text-slate-900">Update Any User Role by ID</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Quick Role Assignment</h2>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label htmlFor="role-user-id" className="block text-xs font-medium text-slate-700">
-                User UUID
+                Select User
               </label>
-              <input
+              <select
                 id="role-user-id"
-                type="text"
-                placeholder="UUID"
                 {...roleForm.register('userId')}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs"
-              />
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              >
+                <option value="">Choose a user...</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName} ({u.email}) — {ROLE_LABELS[u.role]}
+                  </option>
+                ))}
+              </select>
               {roleForm.formState.errors.userId && (
                 <p className="mt-1 text-xs text-red-600">{roleForm.formState.errors.userId.message}</p>
               )}

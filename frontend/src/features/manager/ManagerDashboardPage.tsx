@@ -76,6 +76,11 @@ export function ManagerDashboardPage() {
             <MetricCard
               label="Rejected"
               value={query.data.decisionCountsByType.REJECTED ?? 0}
+              hint={
+                query.data.teamOpenDiscrepancyCount !== undefined
+                  ? `Team Open Discrepancies: ${query.data.teamOpenDiscrepancyCount}`
+                  : undefined
+              }
               icon={<XCircle className="h-4 w-4" />}
             />
           </div>

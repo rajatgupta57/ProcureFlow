@@ -16,18 +16,55 @@ import type {
   PurchaseOrderRequest,
   PurchaseOrderResponse,
   ResolutionRequest,
+  VendorPageResponse,
   VendorResponse,
   VendorUploadLinkResponse,
   VendorUploadLinkStatus,
 } from '../types/finance';
+import type { VendorRequest } from '../types/admin';
 import type {
   ProcurementPurchaseRequestFilters,
   PurchaseRequestPageResponse,
 } from '../types/purchaseRequest';
 
 export const financeService = {
-  async listVendors(): Promise<VendorResponse[]> {
-    const { data } = await apiClient.get<VendorResponse[]>('/api/v1/vendors');
+  async listVendors(params?: { active?: boolean; search?: string }): Promise<VendorResponse[]> {
+    const { data } = await apiClient.get<VendorResponse[]>('/api/v1/vendors', { params });
+    return data;
+  },
+
+  async searchVendors(params: {
+    active?: boolean;
+    search?: string;
+    page?: number;
+    size?: number;
+  }): Promise<VendorPageResponse> {
+    const { data } = await apiClient.get<VendorPageResponse>('/api/v1/vendors/search', { params });
+    return data;
+  },
+
+  async getVendor(id: string): Promise<VendorResponse> {
+    const { data } = await apiClient.get<VendorResponse>(`/api/v1/vendors/${id}`);
+    return data;
+  },
+
+  async createVendor(payload: VendorRequest): Promise<VendorResponse> {
+    const { data } = await apiClient.post<VendorResponse>('/api/v1/vendors', payload);
+    return data;
+  },
+
+  async updateVendor(id: string, payload: VendorRequest): Promise<VendorResponse> {
+    const { data } = await apiClient.put<VendorResponse>(`/api/v1/vendors/${id}`, payload);
+    return data;
+  },
+
+  async deactivateVendor(id: string): Promise<VendorResponse> {
+    const { data } = await apiClient.patch<VendorResponse>(`/api/v1/vendors/${id}/deactivate`);
+    return data;
+  },
+
+  async reactivateVendor(id: string): Promise<VendorResponse> {
+    const { data } = await apiClient.patch<VendorResponse>(`/api/v1/vendors/${id}/reactivate`);
     return data;
   },
 

@@ -14,6 +14,8 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID>, JpaSp
     boolean existsByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCaseAndIdNot(String email, UUID id);
     boolean existsByIdAndRoleAndActiveTrue(UUID id, EmployeeRole role);
+    boolean existsByManagerIdAndActiveTrue(UUID managerId);
+    List<Employee> findAllByOrderByFullNameAsc();
 
     @Query("select e.role, count(e) from Employee e group by e.role")
     List<Object[]> countGroupedByRole();

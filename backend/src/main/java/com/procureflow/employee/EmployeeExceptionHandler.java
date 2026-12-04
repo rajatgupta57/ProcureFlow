@@ -4,6 +4,7 @@ import com.procureflow.employee.exception.DuplicateEmployeeException;
 import com.procureflow.employee.exception.EmployeeNotFoundException;
 import com.procureflow.employee.exception.InvalidManagerException;
 import com.procureflow.employee.exception.InvalidUserQueryException;
+import com.procureflow.employee.exception.InvalidUserStateException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -43,6 +44,12 @@ public class EmployeeExceptionHandler {
     public ResponseEntity<ProblemDetail> handleInvalidQuery(InvalidUserQueryException exception) {
         return problem(HttpStatus.BAD_REQUEST, "Invalid User Query", exception.getMessage(),
                 "/errors/invalid-user-query");
+    }
+
+    @ExceptionHandler(InvalidUserStateException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidState(InvalidUserStateException exception) {
+        return problem(HttpStatus.CONFLICT, "Invalid User State", exception.getMessage(),
+                "/errors/invalid-user-state");
     }
 
     private ResponseEntity<ProblemDetail> problem(HttpStatus status, String title, String message, String path) {

@@ -49,4 +49,14 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 
     @Query("select i from Invoice i join fetch i.vendor where i.status = com.procureflow.invoice.InvoiceStatus.VERIFIED and i.paymentStatus <> com.procureflow.invoice.InvoicePaymentStatus.PAID and i.createdAt >= :from and i.createdAt < :to order by i.createdAt desc, i.id desc")
     List<Invoice> findRecentPendingPaymentInvoices(@Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
+
+    @Query(value = "select to_char(date_trunc('month', i.invoice_date), 'YYYY-MM') as ym, "
+            + "coalesce(sum(i.invoice_amount), 0) "
+            + "from invoices i "
+            + "where i.status = 'VERIFIED' "
+            + "and i.invoice_date >= :fromDate and i.invoice_date <= :toDate "
+            + "group by ym order by ym asc", nativeQuery = true)
+    List<Object[]> sumMonthlyVerifiedInvoicedAmount(
+            @Param("fromDate") java.time.LocalDate fromDate,
+            @Param("toDate") java.time.LocalDate toDate);
 }

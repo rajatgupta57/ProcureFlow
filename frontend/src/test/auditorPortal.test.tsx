@@ -49,6 +49,15 @@ describe('Auditor Portal', () => {
         last: true,
       });
 
+    vi.spyOn(auditService, 'listActors').mockResolvedValue([
+      {
+        id: event.actorId,
+        fullName: 'Finance Actor',
+        email: 'fin@procureflow.test',
+        role: 'FINANCE',
+      },
+    ]);
+
     renderWithProviders(<AppRoutes />, {
       initialEntries: ['/auditor/audit-events'],
       token: createTestJwt('AUDITOR'),
@@ -58,7 +67,7 @@ describe('Auditor Portal', () => {
 
     await user.selectOptions(screen.getByLabelText(/entity type/i), 'PURCHASE_ORDER');
     await user.selectOptions(screen.getByLabelText(/^action$/i), 'PURCHASE_ORDER_STATUS_CHANGED');
-    await user.type(screen.getByLabelText(/actor id/i), event.actorId);
+    await user.selectOptions(screen.getByLabelText(/^actor$/i), event.actorId);
     await user.click(screen.getByRole('button', { name: /^filter$/i }));
 
     await waitFor(() =>
@@ -147,5 +156,52 @@ describe('Auditor Portal', () => {
       token: createTestJwt('AUDITOR'),
     });
     expect(await screen.findByRole('alert')).toHaveTextContent('Audit log query failed');
+  });
+
+  it('uses actor dropdown lookup and renders actor display names', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(auditService, 'listActors').mockResolvedValue([
+      {
+        id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        fullName: 'Priya Finance',
+        email: 'priya@procureflow.test',
+        role: 'FINANCE',
+      },
+    ]);
+    const searchSpy = vi.spyOn(auditService, 'search').mockResolvedValue({
+      items: [
+        {
+          id: '11111111-1111-1111-1111-111111111111',
+          actorId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          actorName: 'Priya Finance',
+          actorEmail: 'priya@procureflow.test',
+          action: 'VENDOR_REACTIVATED',
+          entityType: 'VENDOR',
+          entityId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+          occurredAt: '2026-12-04T10:00:00Z',
+          details: '{"companyName":"Acme"}',
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/auditor/audit-events'],
+      token: createTestJwt('AUDITOR'),
+    });
+
+    expect(await screen.findByText('Priya Finance')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(/^actor$/i), 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+    await user.click(screen.getByRole('button', { name: /^filter$/i }));
+
+    await waitFor(() =>
+      expect(searchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ actorId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }),
+      ),
+    );
   });
 });

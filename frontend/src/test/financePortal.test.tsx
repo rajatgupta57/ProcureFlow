@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../routes/AppRoutes';
 import { ApiError } from '../services/apiClient';
 import { financeService } from '../services/financeService';
+import { adminService } from '../services/adminService';
 import type {
   DiscrepancyResponse,
   ExtractionResponse,
@@ -762,5 +763,29 @@ describe('Finance Portal', () => {
         }),
       ),
     );
+  });
+
+  it('supports Finance vendor listing, inactive filtering, and vendor reactivation', async () => {
+    const user = userEvent.setup();
+    const inactiveVendor: VendorResponse = { ...sampleVendor, isActive: false };
+    vi.spyOn(adminService, 'listVendors').mockResolvedValue([inactiveVendor]);
+    vi.spyOn(adminService, 'getVendor').mockResolvedValue(inactiveVendor);
+    const reactivateSpy = vi.spyOn(adminService, 'reactivateVendor').mockResolvedValue(sampleVendor);
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/finance/vendors'],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText('Acme Supplies')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(/status/i), 'false');
+    expect(screen.getAllByText('Inactive').length).toBeGreaterThanOrEqual(1);
+
+    await user.click(screen.getByRole('link', { name: 'Acme Supplies' }));
+    expect(await screen.findByRole('button', { name: /reactivate/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /reactivate/i }));
+    await user.click(screen.getByRole('button', { name: /confirm reactivate/i }));
+    await waitFor(() => expect(reactivateSpy).toHaveBeenCalledWith(sampleVendor.id));
+    expect(await screen.findByText(/Vendor Acme Supplies reactivated\./i)).toBeInTheDocument();
   });
 });

@@ -1,7 +1,9 @@
 package com.procureflow.vendor;
 
 import com.procureflow.vendor.exception.DuplicateVendorException;
+import com.procureflow.vendor.exception.InvalidVendorQueryException;
 import com.procureflow.vendor.exception.VendorNotFoundException;
+import com.procureflow.vendor.exception.VendorStateException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -21,6 +23,18 @@ public class VendorExceptionHandler {
     public ResponseEntity<ProblemDetail> handleNotFound(VendorNotFoundException exception) {
         return problem(HttpStatus.NOT_FOUND, "Vendor Not Found", exception.getMessage(),
                 "/errors/vendor-not-found");
+    }
+
+    @ExceptionHandler(VendorStateException.class)
+    public ResponseEntity<ProblemDetail> handleState(VendorStateException exception) {
+        return problem(HttpStatus.CONFLICT, "Vendor State Conflict", exception.getMessage(),
+                "/errors/vendor-state-conflict");
+    }
+
+    @ExceptionHandler(InvalidVendorQueryException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidQuery(InvalidVendorQueryException exception) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid Vendor Query", exception.getMessage(),
+                "/errors/invalid-vendor-query");
     }
 
     @ExceptionHandler(DuplicateVendorException.class)

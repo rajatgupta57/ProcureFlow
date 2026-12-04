@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmployeeDashboardPage } from '../features/employee/EmployeeDashboardPage';
+import { FinanceDashboardPage } from '../features/finance/FinanceDashboardPage';
 import { ApiError } from '../services/apiClient';
 import { dashboardService } from '../services/dashboardService';
 import { createTestJwt, renderWithProviders } from './testUtils';
@@ -68,5 +69,58 @@ describe('Dashboard Pages', () => {
 
     renderWithProviders(<EmployeeDashboardPage />, { token: createTestJwt('EMPLOYEE') });
     expect(await screen.findByRole('alert')).toHaveTextContent('Database unavailable');
+  });
+
+  it('renders discrepancy statistics and distinct monthly verified vs paid expenditure on finance dashboard', async () => {
+    vi.spyOn(dashboardService, 'getFinanceDashboard').mockResolvedValue({
+      purchaseOrders: {
+        totalCount: 2,
+        countsByStatus: { CREATED: 0, SENT: 1, PARTIALLY_BILLED: 0, COMPLETED: 1, CANCELLED: 0 },
+        totalOrderedAmount: 5000,
+      },
+      invoices: {
+        totalCount: 1,
+        countsByStatus: { RECEIVED: 0, UNDER_REVIEW: 0, VERIFIED: 1, REJECTED: 0 },
+        countsByPaymentStatus: { PENDING: 0, PARTIALLY_PAID: 1, PAID: 0 },
+      },
+      payments: {
+        recordedCount: 1,
+        totalRecordedAmount: 2000,
+        pendingInvoicesCount: 1,
+        totalVerifiedInvoiceAmount: 5000,
+        outstandingPayableAmount: 3000,
+      },
+      spendByVendor: [],
+      recentPendingPayments: [],
+      discrepancies: {
+        openCount: 2,
+        agingOpenCount: 1,
+        resolvedInPeriodCount: 3,
+        openByType: { PRICE_VARIANCE: 2 },
+        recentOpen: [
+          {
+            discrepancyId: 'd1',
+            invoiceId: 'inv1',
+            invoiceNumber: 'INV-DISC-1',
+            vendorName: 'Acme Corp',
+            discrepancyType: 'PRICE_VARIANCE',
+            description: 'Unit price mismatch',
+            createdAt: '2026-12-01T10:00:00Z',
+          },
+        ],
+      },
+      monthlyExpenditure: [
+        { month: '2026-11', verifiedInvoicedAmount: 5000, paidAmount: 2000 },
+        { month: '2026-12', verifiedInvoicedAmount: 0, paidAmount: 0 },
+      ],
+    });
+
+    renderWithProviders(<FinanceDashboardPage />, { token: createTestJwt('FINANCE') });
+
+    expect(await screen.findByText('Invoice Discrepancy Intelligence')).toBeInTheDocument();
+    expect(screen.getByText('Open: 2')).toBeInTheDocument();
+    expect(screen.getByText('INV-DISC-1')).toBeInTheDocument();
+    expect(screen.getByText('Monthly Expenditure (INR)')).toBeInTheDocument();
+    expect(screen.getByText('2026-11')).toBeInTheDocument();
   });
 });

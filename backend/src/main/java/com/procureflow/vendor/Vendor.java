@@ -63,6 +63,8 @@ public class Vendor {
 
     public void deactivate() { this.isActive = false; }
 
+    public void activate() { this.isActive = true; }
+
     @PrePersist
     void onCreate() {
         LocalDateTime now = LocalDateTime.now();

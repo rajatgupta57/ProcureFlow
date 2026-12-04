@@ -19,6 +19,11 @@ export function AuditEventsListPage() {
   const [dateError, setDateError] = useState<string | null>(null);
   const [appliedFilters, setAppliedFilters] = useState<AuditEventFilters>({ page: 0, size: PAGE_SIZE });
 
+  const actorsQuery = useQuery({
+    queryKey: ['auditor', 'audit-actors'],
+    queryFn: () => auditService.listActors(),
+  });
+
   const query = useQuery({
     queryKey: ['auditor', 'audit-events', appliedFilters],
     queryFn: () => auditService.search(appliedFilters),
@@ -107,16 +112,21 @@ export function AuditEventsListPage() {
 
         <div>
           <label htmlFor="audit-actor" className="block text-xs font-medium text-slate-600">
-            Actor ID (UUID)
+            Actor
           </label>
-          <input
+          <select
             id="audit-actor"
-            type="text"
-            placeholder="Optional UUID"
             value={actorId}
             onChange={(e) => setActorId(e.target.value)}
-            className="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-800"
-          />
+            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+          >
+            <option value="">All Actors</option>
+            {(actorsQuery.data ?? []).map((actor) => (
+              <option key={actor.id} value={actor.id}>
+                {actor.fullName} ({actor.email})
+              </option>
+            ))}
+          </select>
         </div>
 
         <div>
@@ -191,7 +201,7 @@ export function AuditEventsListPage() {
                       <th className="py-2.5 pr-4">Action</th>
                       <th className="py-2.5 pr-4">Entity Type</th>
                       <th className="py-2.5 pr-4">Entity ID</th>
-                      <th className="py-2.5 pr-4">Actor ID</th>
+                      <th className="py-2.5 pr-4">Actor</th>
                       <th className="py-2.5 pr-4">Occurred At</th>
                       <th className="py-2.5 text-right">Details</th>
                     </tr>
@@ -204,7 +214,18 @@ export function AuditEventsListPage() {
                         </td>
                         <td className="py-3 pr-4 text-slate-600">{formatEnumLabel(event.entityType)}</td>
                         <td className="py-3 pr-4 font-mono text-xs text-slate-600">{event.entityId}</td>
-                        <td className="py-3 pr-4 font-mono text-xs text-slate-600">{event.actorId}</td>
+                        <td className="py-3 pr-4 text-xs text-slate-700">
+                          {event.actorName ? (
+                            <div>
+                              <span className="font-medium text-slate-900">{event.actorName}</span>
+                              {event.actorEmail && (
+                                <span className="block text-[11px] text-slate-500">{event.actorEmail}</span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="font-mono text-slate-600">{event.actorId}</span>
+                          )}
+                        </td>
                         <td className="py-3 pr-4 whitespace-nowrap text-slate-500">
                           {formatDateTime(event.occurredAt)}
                         </td>

@@ -109,7 +109,7 @@ describe('Admin Portal', () => {
       role: 'AUDITOR',
     });
     const deactivateSpy = vi
-      .spyOn(adminService, 'deactivateEmployee')
+      .spyOn(adminService, 'deactivateUser')
       .mockResolvedValue({ ...emp, active: false });
 
     renderWithProviders(<AppRoutes />, {
@@ -207,11 +207,12 @@ describe('Admin Portal', () => {
     expect(await screen.findByText(/Vendor updated\./i)).toBeInTheDocument();
   });
 
-  it('updates user role by ID on UsersListPage', async () => {
+  it('updates user role via quick selector on UsersListPage', async () => {
     const user = userEvent.setup();
-    const targetId = '99999999-9999-9999-9999-999999999999';
+    const targetUser = sampleUser({ id: '99999999-9999-9999-9999-999999999999', fullName: 'Manager User', email: 'mgr@procureflow.test' });
+    const targetId = targetUser.id;
     vi.spyOn(adminService, 'listUsers').mockResolvedValue({
-      content: [sampleUser()],
+      content: [targetUser],
       page: 0,
       size: 20,
       totalElements: 1,
@@ -219,14 +220,8 @@ describe('Admin Portal', () => {
       last: true,
     });
     const roleSpy = vi.spyOn(adminService, 'updateUserRole').mockResolvedValue({
-      id: targetId,
-      fullName: 'Manager User',
-      email: 'mgr@procureflow.test',
+      ...targetUser,
       role: 'MANAGER',
-      managerId: null,
-      active: true,
-      createdAt: '2026-12-01T10:00:00Z',
-      updatedAt: '2026-12-01T10:00:00Z',
     });
 
     renderWithProviders(<AppRoutes />, {
@@ -234,8 +229,8 @@ describe('Admin Portal', () => {
       token: createTestJwt('ADMIN'),
     });
 
-    await user.click(await screen.findByRole('button', { name: /update role by id/i }));
-    await user.type(screen.getByLabelText(/user uuid/i), targetId);
+    await user.click(await screen.findByRole('button', { name: /quick role update/i }));
+    await user.selectOptions(screen.getByLabelText(/select user/i), targetId);
     await user.selectOptions(screen.getByLabelText(/new role/i), 'MANAGER');
     await user.click(screen.getByRole('button', { name: /^update role$/i }));
     await user.click(screen.getByRole('button', { name: /confirm role change/i }));
@@ -353,7 +348,14 @@ describe('Admin Portal', () => {
     expect(await screen.findByRole('heading', { name: 'Fin One' })).toBeInTheDocument();
   });
 
-  it('restricts edit and deactivation to EMPLOYEE accounts and renders inactive multi-role details', async () => {
+  it('allows profile edit, manager lookup, and account reactivation for non-EMPLOYEE accounts', async () => {
+    const user = userEvent.setup();
+    const mgr = sampleUser({
+      id: '77777777-7777-7777-7777-777777777777',
+      fullName: 'Active Manager',
+      email: 'mgr.active@procureflow.test',
+      role: 'MANAGER',
+    });
     const inactiveFinance = sampleUser({
       id: '55555555-5555-5555-5555-555555555555',
       fullName: 'Inactive Finance',
@@ -362,6 +364,18 @@ describe('Admin Portal', () => {
       active: false,
     });
     vi.spyOn(adminService, 'getUser').mockResolvedValue(inactiveFinance);
+    vi.spyOn(adminService, 'listActiveManagers').mockResolvedValue([mgr]);
+    const updateSpy = vi.spyOn(adminService, 'updateUser').mockResolvedValue({
+      ...inactiveFinance,
+      fullName: 'Updated Finance',
+      managerId: mgr.id,
+    });
+    const reactivateSpy = vi.spyOn(adminService, 'reactivateUser').mockResolvedValue({
+      ...inactiveFinance,
+      fullName: 'Updated Finance',
+      managerId: mgr.id,
+      active: true,
+    });
 
     renderWithProviders(<AppRoutes />, {
       initialEntries: [`/admin/users/${inactiveFinance.id}`],
@@ -371,9 +385,23 @@ describe('Admin Portal', () => {
     expect(await screen.findByRole('heading', { name: 'Inactive Finance' })).toBeInTheDocument();
     expect(screen.getAllByText('Inactive').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByLabelText(/new role/i)).toHaveValue('FINANCE');
-    expect(screen.queryByRole('button', { name: /deactivate account/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /save profile/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/supported only for/i)).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/full name/i));
+    await user.type(screen.getByLabelText(/full name/i), 'Updated Finance');
+    await user.selectOptions(screen.getByLabelText(/assigned manager/i), mgr.id);
+    await user.click(screen.getByRole('button', { name: /save profile/i }));
+    await waitFor(() =>
+      expect(updateSpy).toHaveBeenCalledWith(inactiveFinance.id, {
+        fullName: 'Updated Finance',
+        email: inactiveFinance.email,
+        managerId: mgr.id,
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: /reactivate account/i }));
+    await user.click(screen.getByRole('button', { name: /confirm reactivate/i }));
+    await waitFor(() => expect(reactivateSpy).toHaveBeenCalledWith(inactiveFinance.id));
+    expect(await screen.findByText(/has been reactivated/i)).toBeInTheDocument();
   });
 
   it('handles directory error retry, empty directory, and 404 user details', async () => {

@@ -3,7 +3,9 @@ import { CreditCard, FileCheck2, IndianRupee, ShoppingCart } from 'lucide-react'
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DateRangeFilterBar } from '../../components/common/DateRangeFilterBar';
+import { DiscrepancyStatsPanel } from '../../components/common/DiscrepancyStatsPanel';
 import { MetricCard } from '../../components/common/MetricCard';
+import { MonthlyExpenditurePanel } from '../../components/common/MonthlyExpenditurePanel';
 import { DashboardErrorState, DashboardLoadingState, EmptyState } from '../../components/common/StatePanels';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { formatCurrencyInr, formatDate } from '../../lib/format';
@@ -175,6 +177,10 @@ export function FinanceDashboardPage() {
               </div>
             </section>
           </div>
+
+          <MonthlyExpenditurePanel data={query.data.monthlyExpenditure} />
+
+          <DiscrepancyStatsPanel discrepancies={query.data.discrepancies} linkInvoices />
         </>
       )}
     </div>
