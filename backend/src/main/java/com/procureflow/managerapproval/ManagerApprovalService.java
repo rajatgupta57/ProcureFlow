@@ -63,7 +63,13 @@ public class ManagerApprovalService {
 
     @Transactional
     public ApprovalDecisionResponse approve(UUID managerId, UUID requestId) {
-        return decide(managerId, requestId, ApprovalDecisionType.APPROVED, null);
+        return approve(managerId, requestId, null);
+    }
+
+    @Transactional
+    public ApprovalDecisionResponse approve(UUID managerId, UUID requestId, String remarks) {
+        String normalized = remarks == null || remarks.isBlank() ? null : remarks.trim();
+        return decide(managerId, requestId, ApprovalDecisionType.APPROVED, normalized);
     }
 
     @Transactional

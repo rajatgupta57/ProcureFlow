@@ -22,6 +22,7 @@ export function AuditActivityTable({
           <tr className="text-xs font-medium tracking-wide text-slate-500 uppercase">
             <th className="py-2.5 pr-4">Action</th>
             <th className="py-2.5 pr-4">Entity</th>
+            <th className="py-2.5 pr-4">Actor</th>
             <th className="py-2.5 pr-4">Occurred</th>
             <th className="py-2.5">Details</th>
           </tr>
@@ -31,6 +32,13 @@ export function AuditActivityTable({
             <tr key={event.id} className="align-top">
               <td className="py-3 pr-4 font-medium text-slate-900">{formatEnumLabel(event.action)}</td>
               <td className="py-3 pr-4 text-slate-600">{formatEnumLabel(event.entityType)}</td>
+              <td className="py-3 pr-4 text-xs text-slate-700">
+                {event.actorName ? (
+                  <span>{event.actorName}</span>
+                ) : (
+                  <span className="font-mono text-slate-500">{event.actorId}</span>
+                )}
+              </td>
               <td className="py-3 pr-4 whitespace-nowrap text-slate-500">
                 {formatDateTime(event.occurredAt)}
               </td>

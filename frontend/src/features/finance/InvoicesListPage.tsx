@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { DashboardErrorState, DashboardLoadingState, EmptyState } from '../../components/common/StatePanels';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { useAuth } from '../../hooks/useAuth';
 import { formatCurrencyInr, formatDate } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
 import { financeService } from '../../services/financeService';
@@ -17,7 +18,7 @@ const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 const uploadInvoiceSchema = z.object({
   invoiceNumber: z.string().trim().min(1, 'Invoice number is required').max(100, 'Max 100 characters'),
-  purchaseOrderId: z.string().trim().uuid('Enter a valid Purchase Order UUID'),
+  purchaseOrderId: z.string().trim().uuid('Select a valid Purchase Order'),
   invoiceDate: z.string().min(1, 'Invoice date is required'),
   dueDate: z.string().optional(),
   invoiceAmount: z.coerce.number().min(0.01, 'Amount must be at least 0.01'),
@@ -28,8 +29,12 @@ type UploadInvoiceValues = z.infer<typeof uploadInvoiceSchema>;
 
 export function InvoicesListPage() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const isAuditor = user?.role === 'AUDITOR';
+  const basePath = isAuditor ? '/auditor' : '/finance';
   const [status, setStatus] = useState<InvoiceStatus | ''>('');
   const [vendorId, setVendorId] = useState('');
+  const [purchaseOrderId, setPurchaseOrderId] = useState('');
   const [page, setPage] = useState(0);
   const [showUpload, setShowUpload] = useState(false);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
@@ -40,12 +45,22 @@ export function InvoicesListPage() {
     queryFn: () => financeService.listVendors(),
   });
 
+  const posQuery = useQuery({
+    queryKey: ['finance', 'purchase-orders', 'lookup'],
+    queryFn: () => financeService.listPurchaseOrders({ size: 100 }),
+  });
+
+  const allPos = posQuery.data?.content ?? [];
+  const uploadablePos = allPos.filter((po) => po.status === 'SENT' || po.status === 'PARTIALLY_BILLED');
+  const poNumberById = new Map(allPos.map((po) => [po.id, po.poNumber]));
+
   const invoicesQuery = useQuery({
-    queryKey: ['finance', 'invoices', status, vendorId, page],
+    queryKey: ['finance', 'invoices', status, vendorId, purchaseOrderId, page],
     queryFn: () =>
       financeService.listInvoices({
         status: status || undefined,
         vendorId: vendorId || undefined,
+        purchaseOrderId: purchaseOrderId || undefined,
         page,
         size: 10,
       }),
@@ -88,6 +103,7 @@ export function InvoicesListPage() {
       setPdfFile(null);
       reset();
       queryClient.invalidateQueries({ queryKey: ['finance', 'invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'finance'] });
     },
   });
@@ -119,20 +135,24 @@ export function InvoicesListPage() {
         <div>
           <h1 className="text-xl font-semibold text-slate-900">Invoices</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Review vendor invoices, run AI matching, resolve discrepancies, and verify for payment.
+            {isAuditor
+              ? 'Read-only view of vendor invoices, AI extraction details, and discrepancy records.'
+              : 'Review vendor invoices, run AI matching, resolve discrepancies, and verify for payment.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowUpload((v) => !v)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-        >
-          <Upload className="h-4 w-4" aria-hidden="true" />
-          Upload Invoice
-        </button>
+        {!isAuditor && (
+          <button
+            type="button"
+            onClick={() => setShowUpload((v) => !v)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            Upload Invoice
+          </button>
+        )}
       </div>
 
-      {showUpload && (
+      {!isAuditor && showUpload && (
         <form
           onSubmit={handleSubmit(onSubmitUpload)}
           noValidate
@@ -177,14 +197,27 @@ export function InvoicesListPage() {
 
             <div>
               <label htmlFor="inv-po" className="block text-xs font-medium text-slate-700">
-                Purchase Order ID (UUID)
+                Purchase Order
               </label>
-              <input
+              <select
                 id="inv-po"
-                type="text"
                 {...register('purchaseOrderId')}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs"
-              />
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              >
+                <option value="">
+                  {posQuery.isLoading ? 'Loading purchase orders...' : 'Select an issued purchase order'}
+                </option>
+                {uploadablePos.map((po) => (
+                  <option key={po.id} value={po.id}>
+                    {po.poNumber} — {po.vendorName} ({formatCurrencyInr(po.totalAmount)})
+                  </option>
+                ))}
+              </select>
+              {!posQuery.isLoading && uploadablePos.length === 0 && (
+                <p className="mt-1 text-xs text-amber-700">
+                  No purchase orders are currently in SENT or PARTIALLY_BILLED status.
+                </p>
+              )}
               {errors.purchaseOrderId && (
                 <p className="mt-1 text-xs text-red-600">{errors.purchaseOrderId.message}</p>
               )}
@@ -316,6 +349,28 @@ export function InvoicesListPage() {
             ))}
           </select>
         </div>
+
+        <div>
+          <label htmlFor="inv-po-filter" className="block text-xs font-medium text-slate-600">
+            Purchase Order
+          </label>
+          <select
+            id="inv-po-filter"
+            value={purchaseOrderId}
+            onChange={(e) => {
+              setPurchaseOrderId(e.target.value);
+              setPage(0);
+            }}
+            className="mt-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800"
+          >
+            <option value="">All Purchase Orders</option>
+            {allPos.map((po) => (
+              <option key={po.id} value={po.id}>
+                {po.poNumber} — {po.vendorName}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {invoicesQuery.isLoading && <DashboardLoadingState label="Loading invoices..." />}
@@ -342,6 +397,7 @@ export function InvoicesListPage() {
                   <thead>
                     <tr className="text-xs font-medium tracking-wide text-slate-500 uppercase">
                       <th className="py-2.5 pr-4">Invoice #</th>
+                      <th className="py-2.5 pr-4">PO #</th>
                       <th className="py-2.5 pr-4">Vendor</th>
                       <th className="py-2.5 pr-4">Invoice Date</th>
                       <th className="py-2.5 pr-4">Due Date</th>
@@ -353,8 +409,13 @@ export function InvoicesListPage() {
                     {invoicesQuery.data.content.map((inv) => (
                       <tr key={inv.id} className="hover:bg-slate-50">
                         <td className="py-3 pr-4 font-mono text-xs font-medium text-indigo-700">
-                          <Link to={`/finance/invoices/${inv.id}`} className="hover:underline">
+                          <Link to={`${basePath}/invoices/${inv.id}`} className="hover:underline">
                             {inv.invoiceNumber}
+                          </Link>
+                        </td>
+                        <td className="py-3 pr-4 font-mono text-xs text-slate-600">
+                          <Link to={`${basePath}/purchase-orders/${inv.purchaseOrderId}`} className="hover:underline">
+                            {poNumberById.get(inv.purchaseOrderId) ?? inv.purchaseOrderId}
                           </Link>
                         </td>
                         <td className="py-3 pr-4 font-medium text-slate-900">{inv.vendorName}</td>

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { DashboardErrorState, DashboardLoadingState } from '../../components/common/StatePanels';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { useAuth } from '../../hooks/useAuth';
 import { formatCurrencyInr, formatDate, formatDateTime } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
 import { financeService } from '../../services/financeService';
@@ -21,6 +22,9 @@ export function PurchaseOrderDetailsPage() {
   const { poId } = useParams<{ poId: string }>();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const isAuditor = user?.role === 'AUDITOR';
+  const basePath = isAuditor ? '/auditor' : '/finance';
 
   const initialMsg = (location.state as { createdMessage?: string } | null)?.createdMessage ?? null;
   const [notice, setNotice] = useState<string | null>(initialMsg);
@@ -36,7 +40,7 @@ export function PurchaseOrderDetailsPage() {
   const linkQuery = useQuery({
     queryKey: ['finance', 'vendor-upload-link', poId],
     queryFn: () => financeService.getUploadLinkStatus(poId!),
-    enabled: Boolean(poId),
+    enabled: Boolean(poId) && !isAuditor,
   });
 
   const statusMutation = useMutation({
@@ -46,6 +50,8 @@ export function PurchaseOrderDetailsPage() {
       setNotice(`Purchase order ${updated.poNumber} updated to ${updated.status}.`);
       queryClient.setQueryData(['finance', 'purchase-orders', 'detail', poId], updated);
       queryClient.invalidateQueries({ queryKey: ['finance', 'purchase-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'vendor-upload-link', poId] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'approved-purchase-requests'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'finance'] });
     },
   });
@@ -74,7 +80,7 @@ export function PurchaseOrderDetailsPage() {
   return (
     <div className="space-y-6">
       <Link
-        to="/finance/purchase-orders"
+        to={`${basePath}/purchase-orders`}
         className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
       >
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -130,7 +136,7 @@ export function PurchaseOrderDetailsPage() {
                       <span>
                         Replaces cancelled PO:{' '}
                         <Link
-                          to={`/finance/purchase-orders/${poQuery.data.replacesPurchaseOrderId}`}
+                          to={`${basePath}/purchase-orders/${poQuery.data.replacesPurchaseOrderId}`}
                           className="font-mono font-medium text-indigo-700 hover:underline"
                         >
                           {poQuery.data.replacesPoNumber ?? poQuery.data.replacesPurchaseOrderId}
@@ -142,7 +148,7 @@ export function PurchaseOrderDetailsPage() {
                       <span>
                         Replaced by:{' '}
                         <Link
-                          to={`/finance/purchase-orders/${poQuery.data.replacedByPurchaseOrderId}`}
+                          to={`${basePath}/purchase-orders/${poQuery.data.replacedByPurchaseOrderId}`}
                           className="font-mono font-medium text-indigo-700 hover:underline"
                         >
                           {poQuery.data.replacedByPoNumber ?? poQuery.data.replacedByPurchaseOrderId}
@@ -153,31 +159,33 @@ export function PurchaseOrderDetailsPage() {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {poQuery.data.status === 'CANCELLED' && !poQuery.data.replacedByPurchaseOrderId && (
-                  <Link
-                    to={`/finance/purchase-orders/new?purchaseRequestId=${poQuery.data.purchaseRequestId}&replacesPoId=${poQuery.data.id}`}
-                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
-                  >
-                    Create Replacement PO
-                  </Link>
-                )}
-                {NEXT_PO_STATUSES[poQuery.data.status].map((next) => (
-                  <button
-                    key={next}
-                    type="button"
-                    disabled={statusMutation.isPending}
-                    onClick={() => setPendingStatus(next)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      next === 'CANCELLED'
-                        ? 'border border-red-300 bg-white text-red-700 hover:bg-red-50'
-                        : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                    }`}
-                  >
-                    Mark {next.replace('_', ' ')}
-                  </button>
-                ))}
-              </div>
+              {!isAuditor && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {poQuery.data.status === 'CANCELLED' && !poQuery.data.replacedByPurchaseOrderId && (
+                    <Link
+                      to={`/finance/purchase-orders/new?purchaseRequestId=${poQuery.data.purchaseRequestId}&replacesPoId=${poQuery.data.id}`}
+                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+                    >
+                      Create Replacement PO
+                    </Link>
+                  )}
+                  {NEXT_PO_STATUSES[poQuery.data.status].map((next) => (
+                    <button
+                      key={next}
+                      type="button"
+                      disabled={statusMutation.isPending}
+                      onClick={() => setPendingStatus(next)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+                        next === 'CANCELLED'
+                          ? 'border border-red-300 bg-white text-red-700 hover:bg-red-50'
+                          : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                      }`}
+                    >
+                      Mark {next.replace('_', ' ')}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <dl className="mt-6 grid grid-cols-1 gap-4 border-t border-slate-100 pt-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -238,60 +246,94 @@ export function PurchaseOrderDetailsPage() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">Vendor Invoice Upload Link</h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Status:{' '}
-                  <span className="font-medium text-slate-800">{linkQuery.data?.status ?? 'Checking...'}</span>
-                  {linkQuery.data?.expiresAt && ` · Expires ${formatDateTime(linkQuery.data.expiresAt)}`}
-                </p>
-              </div>
-              {(poQuery.data.status === 'SENT' || poQuery.data.status === 'PARTIALLY_BILLED') && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {linkQuery.data?.status === 'ACTIVE' ? (
-                    <>
-                      <button
-                        type="button"
-                        disabled={generateLinkMutation.isPending}
-                        onClick={() => generateLinkMutation.mutate(true)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                        Regenerate
-                      </button>
-                      <button
-                        type="button"
-                        disabled={revokeLinkMutation.isPending}
-                        onClick={() => revokeLinkMutation.mutate()}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
-                      >
-                        <ShieldOff className="h-3.5 w-3.5" aria-hidden="true" />
-                        Revoke
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={generateLinkMutation.isPending}
-                      onClick={() => generateLinkMutation.mutate(false)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
-                    >
-                      <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Generate Upload Link
-                    </button>
+          {!isAuditor && (
+            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Vendor Invoice Upload Link</h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Status:{' '}
+                    {linkQuery.isLoading ? (
+                      <span className="font-medium text-slate-700">Checking...</span>
+                    ) : linkQuery.isError ? (
+                      <span className="inline-flex items-center gap-2 text-red-700">
+                        <span>
+                          {linkQuery.error instanceof ApiError
+                            ? linkQuery.error.message
+                            : 'Unable to check upload link status.'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => linkQuery.refetch()}
+                          className="font-medium text-indigo-700 underline hover:text-indigo-800"
+                        >
+                          Retry
+                        </button>
+                      </span>
+                    ) : (
+                      <>
+                        <span className="font-medium text-slate-800">{linkQuery.data?.status ?? 'NONE'}</span>
+                        {linkQuery.data?.expiresAt && ` · Expires ${formatDateTime(linkQuery.data.expiresAt)}`}
+                      </>
+                    )}
+                  </p>
+                  {poQuery.data.status === 'CREATED' && (
+                    <p className="mt-1.5 text-xs text-amber-700">
+                      Issue this purchase order (mark as SENT) before generating a vendor upload link or uploading invoices.
+                    </p>
+                  )}
+                  {(poQuery.data.status === 'COMPLETED' || poQuery.data.status === 'CANCELLED') && (
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      This purchase order is {poQuery.data.status.toLowerCase()} and no longer accepts vendor invoice uploads.
+                    </p>
                   )}
                 </div>
-              )}
-            </div>
-
-            {generatedUrl && (
-              <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs break-all text-slate-800">
-                {generatedUrl}
+                {(poQuery.data.status === 'SENT' || poQuery.data.status === 'PARTIALLY_BILLED') &&
+                  !linkQuery.isLoading && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {linkQuery.data?.status === 'ACTIVE' ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={generateLinkMutation.isPending}
+                            onClick={() => generateLinkMutation.mutate(true)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                            Regenerate
+                          </button>
+                          <button
+                            type="button"
+                            disabled={revokeLinkMutation.isPending}
+                            onClick={() => revokeLinkMutation.mutate()}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                          >
+                            <ShieldOff className="h-3.5 w-3.5" aria-hidden="true" />
+                            Revoke
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={generateLinkMutation.isPending}
+                          onClick={() => generateLinkMutation.mutate(false)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+                        >
+                          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Generate Upload Link
+                        </button>
+                      )}
+                    </div>
+                  )}
               </div>
-            )}
-          </section>
+
+              {generatedUrl && (
+                <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs break-all text-slate-800">
+                  {generatedUrl}
+                </div>
+              )}
+            </section>
+          )}
         </>
       )}
 

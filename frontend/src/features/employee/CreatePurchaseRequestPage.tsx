@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { useEffect } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
+import { DashboardErrorState, DashboardLoadingState } from '../../components/common/StatePanels';
 import { useAuth } from '../../hooks/useAuth';
 import { formatCurrencyInr } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
@@ -32,9 +34,17 @@ const createRequestSchema = z.object({
 type CreateRequestFormValues = z.infer<typeof createRequestSchema>;
 
 export function CreatePurchaseRequestPage() {
+  const { requestId } = useParams<{ requestId: string }>();
+  const isEdit = Boolean(requestId);
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
+  const existingQuery = useQuery({
+    queryKey: ['purchase-requests', 'detail', user?.id, requestId],
+    queryFn: () => purchaseRequestService.getById(user!.id, requestId!),
+    enabled: Boolean(isEdit && user?.id && requestId),
+  });
 
   const vendorsQuery = useQuery({
     queryKey: ['employee', 'active-vendors'],
@@ -45,6 +55,7 @@ export function CreatePurchaseRequestPage() {
     register,
     control,
     handleSubmit,
+    reset,
     watch,
     formState: { errors },
   } = useForm<CreateRequestFormValues>({
@@ -58,6 +69,23 @@ export function CreatePurchaseRequestPage() {
     },
   });
 
+  useEffect(() => {
+    if (isEdit && existingQuery.data) {
+      reset({
+        title: existingQuery.data.title,
+        description: existingQuery.data.description,
+        requiredDate: existingQuery.data.requiredDate,
+        vendorId: existingQuery.data.vendorId,
+        items: existingQuery.data.items.map((item) => ({
+          itemName: item.itemName,
+          description: item.description ?? '',
+          quantity: item.quantity,
+          estimatedUnitPrice: item.estimatedUnitPrice,
+        })),
+      });
+    }
+  }, [isEdit, existingQuery.data, reset]);
+
   const { fields, append, remove } = useFieldArray({ control, name: 'items' });
   const watchedItems = watch('items');
   const estimatedTotal = watchedItems.reduce((sum, item) => {
@@ -67,8 +95,8 @@ export function CreatePurchaseRequestPage() {
   }, 0);
 
   const mutation = useMutation({
-    mutationFn: (values: CreateRequestFormValues) =>
-      purchaseRequestService.create(user!.id, {
+    mutationFn: (values: CreateRequestFormValues) => {
+      const payload = {
         title: values.title.trim(),
         description: values.description.trim(),
         requiredDate: values.requiredDate,
@@ -79,31 +107,79 @@ export function CreatePurchaseRequestPage() {
           quantity: item.quantity,
           estimatedUnitPrice: item.estimatedUnitPrice,
         })),
-      }),
-    onSuccess: (created) => {
+      };
+      return isEdit
+        ? purchaseRequestService.update(user!.id, requestId!, payload)
+        : purchaseRequestService.create(user!.id, payload);
+    },
+    onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ['purchase-requests'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'employee'] });
-      navigate(`/employee/purchase-requests/${created.id}`, {
+      navigate(`/employee/purchase-requests/${saved.id}`, {
         replace: true,
-        state: { createdMessage: `Purchase request ${created.requestNumber} submitted for approval.` },
+        state: {
+          createdMessage: isEdit
+            ? `Purchase request ${saved.requestNumber} updated.`
+            : `Purchase request ${saved.requestNumber} submitted for approval.`,
+        },
       });
     },
   });
+
+  if (isEdit && existingQuery.isLoading) {
+    return <DashboardLoadingState label="Loading purchase request..." />;
+  }
+
+  if (isEdit && existingQuery.isError) {
+    return (
+      <DashboardErrorState
+        title="Unable to load purchase request"
+        message={
+          existingQuery.error instanceof ApiError
+            ? existingQuery.error.message
+            : 'Failed to load purchase request.'
+        }
+        onRetry={() => existingQuery.refetch()}
+      />
+    );
+  }
+
+  if (isEdit && existingQuery.data && existingQuery.data.status !== 'PENDING_APPROVAL') {
+    return (
+      <div className="space-y-4">
+        <Link
+          to={`/employee/purchase-requests/${requestId}`}
+          className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to request details
+        </Link>
+        <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+          Only requests in <strong>PENDING_APPROVAL</strong> status can be edited. This request is currently{' '}
+          <strong>{existingQuery.data.status}</strong>.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <Link
-            to="/employee/purchase-requests"
+            to={isEdit ? `/employee/purchase-requests/${requestId}` : '/employee/purchase-requests'}
             className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to purchase requests
+            {isEdit ? 'Back to request details' : 'Back to purchase requests'}
           </Link>
-          <h1 className="mt-2 text-xl font-semibold text-slate-900">New Purchase Request</h1>
+          <h1 className="mt-2 text-xl font-semibold text-slate-900">
+            {isEdit ? `Edit Purchase Request ${existingQuery.data?.requestNumber ?? ''}` : 'New Purchase Request'}
+          </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Submit a requisition for review by your assigned manager.
+            {isEdit
+              ? 'Update details and line items while your request is pending approval.'
+              : 'Submit a requisition for review by your assigned manager.'}
           </p>
         </div>
       </div>
@@ -341,7 +417,7 @@ export function CreatePurchaseRequestPage() {
             </div>
             <div className="flex items-center gap-3">
               <Link
-                to="/employee/purchase-requests"
+                to={isEdit ? `/employee/purchase-requests/${requestId}` : '/employee/purchase-requests'}
                 className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Cancel
@@ -351,7 +427,13 @@ export function CreatePurchaseRequestPage() {
                 disabled={mutation.isPending}
                 className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {mutation.isPending ? 'Submitting...' : 'Submit Request'}
+                {mutation.isPending
+                  ? isEdit
+                    ? 'Saving...'
+                    : 'Submitting...'
+                  : isEdit
+                    ? 'Save Changes'
+                    : 'Submit Request'}
               </button>
             </div>
           </div>

@@ -302,6 +302,7 @@ describe('Finance Portal', () => {
     };
 
     vi.spyOn(financeService, 'getInvoice').mockResolvedValue(inv);
+    vi.spyOn(financeService, 'getPurchaseOrder').mockResolvedValue(samplePo({ id: inv.purchaseOrderId }));
     vi.spyOn(financeService, 'getExtraction').mockResolvedValue(extraction);
     vi.spyOn(financeService, 'listDiscrepancies').mockResolvedValue([discrepancy]);
     vi.spyOn(financeService, 'getInvoicePaymentSummary').mockResolvedValue(summary);
@@ -318,7 +319,8 @@ describe('Finance Portal', () => {
       token: createTestJwt('FINANCE'),
     });
 
-    expect(await screen.findByText('INV-2026-01')).toBeInTheDocument();
+    expect(await screen.findAllByText('INV-2026-01')).not.toHaveLength(0);
+    expect(screen.getByText('27AABCU9603R1ZM')).toBeInTheDocument();
     expect(screen.getByText('Price Variance')).toBeInTheDocument();
 
     // Resolve discrepancy
@@ -355,6 +357,14 @@ describe('Finance Portal', () => {
     const user = userEvent.setup({ applyAccept: false });
     const inv = sampleInvoice();
     vi.spyOn(financeService, 'listVendors').mockResolvedValue([sampleVendor]);
+    vi.spyOn(financeService, 'listPurchaseOrders').mockResolvedValue({
+      content: [samplePo({ id: inv.purchaseOrderId, status: 'SENT' })],
+      page: 0,
+      size: 100,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
     vi.spyOn(financeService, 'listInvoices').mockResolvedValue({
       content: [],
       page: 0,
@@ -372,7 +382,7 @@ describe('Finance Portal', () => {
 
     await user.click(await screen.findByRole('button', { name: /upload invoice/i }));
     await user.type(screen.getByLabelText(/invoice number/i), 'INV-2026-01');
-    await user.type(screen.getByLabelText(/purchase order id/i), inv.purchaseOrderId);
+    await user.selectOptions(screen.getAllByLabelText(/^purchase order$/i)[0], inv.purchaseOrderId);
     const amt = screen.getByLabelText(/invoice amount/i);
     await user.clear(amt);
     await user.type(amt, '1180');
@@ -612,9 +622,9 @@ describe('Finance Portal', () => {
     );
     await waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'payments'] });
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'invoices', 'payment-summary'] });
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'invoices', 'payment-history'] });
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'finance'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'invoices'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'purchase-orders'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard'] });
     });
   });
 
@@ -768,7 +778,14 @@ describe('Finance Portal', () => {
   it('supports Finance vendor listing, inactive filtering, and vendor reactivation', async () => {
     const user = userEvent.setup();
     const inactiveVendor: VendorResponse = { ...sampleVendor, isActive: false };
-    vi.spyOn(adminService, 'listVendors').mockResolvedValue([inactiveVendor]);
+    vi.spyOn(adminService, 'searchVendors').mockResolvedValue({
+      content: [inactiveVendor],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
     vi.spyOn(adminService, 'getVendor').mockResolvedValue(inactiveVendor);
     const reactivateSpy = vi.spyOn(adminService, 'reactivateVendor').mockResolvedValue(sampleVendor);
 
@@ -787,5 +804,29 @@ describe('Finance Portal', () => {
     await user.click(screen.getByRole('button', { name: /confirm reactivate/i }));
     await waitFor(() => expect(reactivateSpy).toHaveBeenCalledWith(sampleVendor.id));
     expect(await screen.findByText(/Vendor Acme Supplies reactivated\./i)).toBeInTheDocument();
+  });
+
+  it('shows retry state on PO upload link error and renders extracted line items on invoice details', async () => {
+    const user = userEvent.setup();
+    const sentPo = samplePo({ status: 'SENT' });
+    vi.spyOn(financeService, 'getPurchaseOrder').mockResolvedValue(sentPo);
+    const linkSpy = vi
+      .spyOn(financeService, 'getUploadLinkStatus')
+      .mockRejectedValueOnce(new ApiError(500, 'Server Error', 'Link service down'))
+      .mockResolvedValueOnce({
+        purchaseOrderId: sentPo.id,
+        status: 'NONE',
+        expiresAt: null,
+      });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/finance/purchase-orders/${sentPo.id}`],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText('Link service down')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^retry$/i }));
+    await waitFor(() => expect(linkSpy).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('NONE')).toBeInTheDocument();
   });
 });

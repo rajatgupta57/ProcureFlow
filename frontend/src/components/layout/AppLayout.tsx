@@ -42,6 +42,10 @@ const ROLE_NAV_ITEMS: Record<EmployeeRole, Array<{ label: string; to: string; ic
   AUDITOR: [
     { label: 'Overview', to: ROLE_DASHBOARD_PATHS.AUDITOR, icon: LayoutDashboard },
     { label: 'Audit Trail', to: '/auditor/audit-events', icon: Shield },
+    { label: 'Vendors', to: '/auditor/vendors', icon: Building2 },
+    { label: 'Purchase Orders', to: '/auditor/purchase-orders', icon: FileSpreadsheet },
+    { label: 'Invoices', to: '/auditor/invoices', icon: Receipt },
+    { label: 'Payments', to: '/auditor/payments', icon: CreditCard },
   ],
   ADMIN: [
     { label: 'Overview', to: ROLE_DASHBOARD_PATHS.ADMIN, icon: LayoutDashboard },

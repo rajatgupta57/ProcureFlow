@@ -137,15 +137,12 @@ describe('Employee Portal', () => {
 
     vi.spyOn(purchaseRequestService, 'getById').mockResolvedValue(pending);
     const cancelSpy = vi.spyOn(purchaseRequestService, 'cancel').mockResolvedValue(cancelled);
-    vi.spyOn(dashboardService, 'getEmployeeDashboard').mockResolvedValue({
-      totalRequests: 1,
-      countsByStatus: { PENDING_APPROVAL: 1, APPROVED: 0, REJECTED: 0, CANCELLED: 0 },
-      totalEstimatedAmount: 40000,
-      recentRequests: [],
-      recentActivity: [
+    vi.spyOn(purchaseRequestService, 'getActivity').mockResolvedValue({
+      items: [
         {
           id: 'evt-1',
           actorId: pending.requestedById,
+          actorName: 'Asha Employee',
           action: 'PURCHASE_REQUEST_CREATED',
           entityType: 'PURCHASE_REQUEST',
           entityId: pending.id,
@@ -153,6 +150,11 @@ describe('Employee Portal', () => {
           details: '{"status":"PENDING_APPROVAL"}',
         },
       ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
     });
 
     renderWithProviders(<AppRoutes />, {
@@ -174,12 +176,13 @@ describe('Employee Portal', () => {
   it('hides cancel button for non-pending requests and blocks non-employees', async () => {
     const approved = sampleRequest({ status: 'APPROVED' });
     vi.spyOn(purchaseRequestService, 'getById').mockResolvedValue(approved);
-    vi.spyOn(dashboardService, 'getEmployeeDashboard').mockResolvedValue({
-      totalRequests: 1,
-      countsByStatus: { PENDING_APPROVAL: 0, APPROVED: 1, REJECTED: 0, CANCELLED: 0 },
-      totalEstimatedAmount: 40000,
-      recentRequests: [],
-      recentActivity: [],
+    vi.spyOn(purchaseRequestService, 'getActivity').mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+      totalPages: 0,
+      last: true,
     });
 
     renderWithProviders(<AppRoutes />, {
@@ -189,6 +192,7 @@ describe('Employee Portal', () => {
 
     expect(await screen.findByText('Team Monitors')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /cancel request/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /edit request/i })).not.toBeInTheDocument();
 
     sessionStorage.clear();
     renderWithProviders(<AppRoutes />, {
@@ -234,18 +238,15 @@ describe('Employee Portal', () => {
     const user = userEvent.setup();
     const req = sampleRequest();
     vi.spyOn(purchaseRequestService, 'getById').mockResolvedValue(req);
-    const dashSpy = vi
-      .spyOn(dashboardService, 'getEmployeeDashboard')
+    const activitySpy = vi
+      .spyOn(purchaseRequestService, 'getActivity')
       .mockRejectedValueOnce(new ApiError(500, 'Server Error', 'Activity feed unavailable'))
       .mockResolvedValueOnce({
-        totalRequests: 1,
-        countsByStatus: { PENDING_APPROVAL: 1, APPROVED: 0, REJECTED: 0, CANCELLED: 0 },
-        totalEstimatedAmount: 40000,
-        recentRequests: [],
-        recentActivity: [
+        items: [
           {
             id: 'evt-retry-1',
             actorId: '11111111-1111-1111-1111-111111111111',
+            actorName: 'Asha Employee',
             action: 'PURCHASE_REQUEST_CREATED',
             entityType: 'PURCHASE_REQUEST',
             entityId: req.id,
@@ -253,6 +254,11 @@ describe('Employee Portal', () => {
             details: '{"title":"Team Monitors"}',
           },
         ],
+        page: 0,
+        size: 20,
+        totalElements: 1,
+        totalPages: 1,
+        last: true,
       });
 
     renderWithProviders(<AppRoutes />, {
@@ -264,8 +270,46 @@ describe('Employee Portal', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Activity feed unavailable');
 
     await user.click(screen.getByRole('button', { name: /retry/i }));
-    await waitFor(() => expect(dashSpy).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(activitySpy).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('Purchase Request Created')).toBeInTheDocument();
+    expect(screen.getByText('Asha Employee')).toBeInTheDocument();
+  });
+
+  it('allows editing a PENDING_APPROVAL purchase request', async () => {
+    const user = userEvent.setup();
+    const pending = sampleRequest();
+    vi.spyOn(purchaseRequestService, 'getById').mockResolvedValue(pending);
+    vi.spyOn(purchaseRequestService, 'listActiveVendors').mockResolvedValue([
+      {
+        id: '33333333-3333-3333-3333-333333333333',
+        companyName: 'Acme Supplies',
+        city: 'Bengaluru',
+        state: 'KA',
+      },
+    ]);
+    const updateSpy = vi.spyOn(purchaseRequestService, 'update').mockResolvedValue({
+      ...pending,
+      title: 'Updated Monitors',
+    });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/employee/purchase-requests/${pending.id}/edit`],
+      token: createTestJwt('EMPLOYEE'),
+    });
+
+    const titleInput = await screen.findByLabelText(/^title$/i);
+    expect(titleInput).toHaveValue('Team Monitors');
+    await user.clear(titleInput);
+    await user.type(titleInput, 'Updated Monitors');
+    await user.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() =>
+      expect(updateSpy).toHaveBeenCalledWith(
+        pending.requestedById,
+        pending.id,
+        expect.objectContaining({ title: 'Updated Monitors' }),
+      ),
+    );
   });
 
   it('renders vendor error retry and empty vendor list state on create request page', async () => {

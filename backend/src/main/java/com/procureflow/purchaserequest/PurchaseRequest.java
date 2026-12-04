@@ -117,6 +117,7 @@ public class PurchaseRequest {
     public UUID getRequestedById() { return requestedBy.getId(); }
     public String getRequestedByName() { return requestedBy.getFullName(); }
     public UUID getAssignedManagerId() { return assignedManager.getId(); }
+    public String getAssignedManagerName() { return assignedManager.getFullName(); }
     public UUID getVendorId() { return vendor.getId(); }
     public String getVendorName() { return vendor.getCompanyName(); }
     public String getTitle() { return title; }

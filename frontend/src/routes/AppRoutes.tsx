@@ -55,6 +55,7 @@ export function AppRoutes() {
           <Route path="/employee/purchase-requests" element={<PurchaseRequestsListPage />} />
           <Route path="/employee/purchase-requests/new" element={<CreatePurchaseRequestPage />} />
           <Route path="/employee/purchase-requests/:requestId" element={<PurchaseRequestDetailsPage />} />
+          <Route path="/employee/purchase-requests/:requestId/edit" element={<CreatePurchaseRequestPage />} />
         </Route>
       </Route>
 
@@ -88,6 +89,13 @@ export function AppRoutes() {
           <Route path="/dashboard/auditor" element={<AuditorDashboardPage />} />
           <Route path="/auditor/audit-events" element={<AuditEventsListPage />} />
           <Route path="/auditor/audit-events/:eventId" element={<AuditEventDetailsPage />} />
+          <Route path="/auditor/vendors" element={<VendorsListPage />} />
+          <Route path="/auditor/vendors/:vendorId" element={<VendorDetailsPage />} />
+          <Route path="/auditor/purchase-orders" element={<PurchaseOrdersListPage />} />
+          <Route path="/auditor/purchase-orders/:poId" element={<PurchaseOrderDetailsPage />} />
+          <Route path="/auditor/invoices" element={<InvoicesListPage />} />
+          <Route path="/auditor/invoices/:invoiceId" element={<InvoiceDetailsPage />} />
+          <Route path="/auditor/payments" element={<PaymentsListPage />} />
         </Route>
       </Route>
 

@@ -2,7 +2,11 @@ package com.procureflow.purchaserequest;
 
 import com.procureflow.employee.Employee;
 import com.procureflow.audit.AuditAction;
+import com.procureflow.audit.AuditEvent;
+import com.procureflow.audit.AuditEventRepository;
 import com.procureflow.audit.AuditService;
+import com.procureflow.audit.dto.AuditEventPageResponse;
+import com.procureflow.audit.dto.AuditEventResponse;
 import com.procureflow.employee.EmployeeRepository;
 import com.procureflow.employee.EmployeeRole;
 import com.procureflow.employee.exception.EmployeeNotFoundException;
@@ -36,13 +40,22 @@ public class PurchaseRequestService {
     private final EmployeeRepository employeeRepository;
     private final VendorRepository vendorRepository;
     private final AuditService audit;
+    private final AuditEventRepository auditEventRepository;
 
     public PurchaseRequestService(PurchaseRequestRepository purchaseRequestRepository,
             EmployeeRepository employeeRepository, VendorRepository vendorRepository, AuditService audit) {
+        this(purchaseRequestRepository, employeeRepository, vendorRepository, audit, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PurchaseRequestService(PurchaseRequestRepository purchaseRequestRepository,
+            EmployeeRepository employeeRepository, VendorRepository vendorRepository, AuditService audit,
+            AuditEventRepository auditEventRepository) {
         this.purchaseRequestRepository = purchaseRequestRepository;
         this.employeeRepository = employeeRepository;
         this.vendorRepository = vendorRepository;
         this.audit = audit;
+        this.auditEventRepository = auditEventRepository;
     }
 
     @Transactional
@@ -100,6 +113,33 @@ public class PurchaseRequestService {
     public PurchaseRequestResponse getById(UUID employeeId, UUID requestId) {
         findActiveEmployee(employeeId);
         return PurchaseRequestResponse.from(findOwnedRequest(employeeId, requestId));
+    }
+
+    public AuditEventPageResponse getActivity(UUID employeeId, UUID requestId, int page, int size) {
+        findActiveEmployee(employeeId);
+        validatePagination(page, size);
+        findOwnedRequest(employeeId, requestId);
+        if (auditEventRepository == null) {
+            return new AuditEventPageResponse(List.of(), page, size, 0L, 0, true);
+        }
+        Page<AuditEvent> result = auditEventRepository.findByEntityTypeAndEntityIdOrderByOccurredAtDescIdDesc(
+                "PURCHASE_REQUEST", requestId, PageRequest.of(page, size));
+        var actorIds = result.getContent().stream().map(AuditEvent::getActorId).collect(java.util.stream.Collectors.toSet());
+        var actorsById = actorIds.isEmpty()
+                ? java.util.Map.<UUID, Employee>of()
+                : employeeRepository.findAllById(actorIds).stream()
+                        .collect(java.util.stream.Collectors.toMap(Employee::getId, java.util.function.Function.identity()));
+        List<AuditEventResponse> items = result.getContent().stream()
+                .map(event -> {
+                    Employee actorUser = actorsById.get(event.getActorId());
+                    return AuditEventResponse.from(
+                            event,
+                            actorUser != null ? actorUser.getFullName() : null,
+                            actorUser != null ? actorUser.getEmail() : null);
+                })
+                .toList();
+        return new AuditEventPageResponse(items, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages(), result.isLast());
     }
 
     @Transactional

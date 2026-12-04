@@ -3,6 +3,7 @@ package com.procureflow.managerapproval;
 import com.procureflow.managerapproval.dto.ApprovalDecisionPageResponse;
 import com.procureflow.managerapproval.dto.ApprovalDecisionRequest;
 import com.procureflow.managerapproval.dto.ApprovalDecisionResponse;
+import com.procureflow.managerapproval.dto.ApprovalRemarksRequest;
 import com.procureflow.purchaserequest.dto.PurchaseRequestPageResponse;
 import com.procureflow.purchaserequest.dto.PurchaseRequestResponse;
 import jakarta.validation.Valid;
@@ -40,8 +41,12 @@ public class ManagerApprovalController {
 
     @PostMapping("/approvals/{requestId}/approve")
     @PreAuthorize("hasRole('MANAGER')")
-    public ApprovalDecisionResponse approve(@PathVariable UUID managerId, @AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID requestId) {
-        return service.approve(actor.id(), requestId);
+    public ApprovalDecisionResponse approve(
+            @PathVariable UUID managerId,
+            @AuthenticationPrincipal AuthPrincipal actor,
+            @PathVariable UUID requestId,
+            @Valid @RequestBody(required = false) ApprovalRemarksRequest request) {
+        return service.approve(actor.id(), requestId, request == null ? null : request.reason());
     }
 
     @PostMapping("/approvals/{requestId}/reject")

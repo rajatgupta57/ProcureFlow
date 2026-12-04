@@ -1,12 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { DashboardErrorState, DashboardLoadingState, EmptyState } from '../../components/common/StatePanels';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { useAuth } from '../../hooks/useAuth';
 import { formatCurrencyInr, formatDate, formatEnumLabel } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
 import { financeService } from '../../services/financeService';
@@ -19,8 +20,12 @@ const statusSchema = z.object({
 
 export function PaymentsListPage() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const isAuditor = user?.role === 'AUDITOR';
+  const basePath = isAuditor ? '/auditor' : '/finance';
   const [status, setStatus] = useState<PaymentStatus | ''>('');
   const [page, setPage] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
   const [updatingPayment, setUpdatingPayment] = useState<PaymentResponse | null>(null);
 
   const paymentsQuery = useQuery({
@@ -41,13 +46,14 @@ export function PaymentsListPage() {
   const statusMutation = useMutation({
     mutationFn: (values: z.infer<typeof statusSchema>) =>
       financeService.changePaymentStatus(updatingPayment!.id, values),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       setUpdatingPayment(null);
       form.reset();
+      setNotice(`Payment ${updated.transactionReference} updated to ${updated.status}.`);
       queryClient.invalidateQueries({ queryKey: ['finance', 'payments'] });
-      queryClient.invalidateQueries({ queryKey: ['finance', 'invoices', 'payment-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['finance', 'invoices', 'payment-history'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard', 'finance'] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'purchase-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
@@ -56,9 +62,21 @@ export function PaymentsListPage() {
       <div>
         <h1 className="text-xl font-semibold text-slate-900">Payments</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Track recorded, failed, and reversed vendor invoice payments in INR.
+          {isAuditor
+            ? 'Read-only view of recorded, failed, and reversed vendor invoice payments in INR.'
+            : 'Track recorded, failed, and reversed vendor invoice payments in INR.'}
         </p>
       </div>
+
+      {notice && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+          <span>{notice}</span>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
         <div>
@@ -111,7 +129,7 @@ export function PaymentsListPage() {
                       <th className="py-2.5 pr-4">Date</th>
                       <th className="py-2.5 pr-4">Status</th>
                       <th className="py-2.5 pr-4 text-right">Amount</th>
-                      <th className="py-2.5 text-right">Action</th>
+                      {!isAuditor && <th className="py-2.5 text-right">Action</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -121,7 +139,7 @@ export function PaymentsListPage() {
                           {p.transactionReference}
                         </td>
                         <td className="py-3 pr-4 font-mono text-xs text-indigo-700">
-                          <Link to={`/finance/invoices/${p.invoiceId}`} className="hover:underline">
+                          <Link to={`${basePath}/invoices/${p.invoiceId}`} className="hover:underline">
                             {p.invoiceId}
                           </Link>
                         </td>
@@ -133,20 +151,22 @@ export function PaymentsListPage() {
                         <td className="py-3 pr-4 text-right font-medium text-slate-900">
                           {formatCurrencyInr(p.amount)}
                         </td>
-                        <td className="py-3 text-right">
-                          {p.status === 'RECORDED' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                form.reset({ status: 'FAILED', reason: '' });
-                                setUpdatingPayment(p);
-                              }}
-                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                            >
-                              Update Status
-                            </button>
-                          )}
-                        </td>
+                        {!isAuditor && (
+                          <td className="py-3 text-right">
+                            {p.status === 'RECORDED' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  form.reset({ status: 'FAILED', reason: '' });
+                                  setUpdatingPayment(p);
+                                }}
+                                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                              >
+                                Update Status
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

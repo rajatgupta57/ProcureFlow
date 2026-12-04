@@ -7,6 +7,7 @@ import { Link, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { DashboardErrorState, DashboardLoadingState, EmptyState } from '../../components/common/StatePanels';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { useAuth } from '../../hooks/useAuth';
 import { formatCurrencyInr, formatDate, formatDateTime, formatEnumLabel } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
 import { financeService } from '../../services/financeService';
@@ -41,6 +42,9 @@ const paymentStatusSchema = z.object({
 export function InvoiceDetailsPage() {
   const { invoiceId } = useParams<{ invoiceId: string }>();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const isAuditor = user?.role === 'AUDITOR';
+  const basePath = isAuditor ? '/auditor' : '/finance';
 
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingStatus, setPendingStatus] = useState<InvoiceStatus | null>(null);
@@ -51,6 +55,12 @@ export function InvoiceDetailsPage() {
     queryKey: ['finance', 'invoices', 'detail', invoiceId],
     queryFn: () => financeService.getInvoice(invoiceId!),
     enabled: Boolean(invoiceId),
+  });
+
+  const poQuery = useQuery({
+    queryKey: ['finance', 'purchase-orders', 'detail', invoiceQuery.data?.purchaseOrderId],
+    queryFn: () => financeService.getPurchaseOrder(invoiceQuery.data!.purchaseOrderId),
+    enabled: Boolean(invoiceQuery.data?.purchaseOrderId),
   });
 
   const extractionQuery = useQuery({
@@ -143,10 +153,10 @@ export function InvoiceDetailsPage() {
         notes: '',
       });
       setNotice('Payment recorded.');
-      queryClient.invalidateQueries({ queryKey: ['finance', 'invoices', 'payment-summary', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['finance', 'invoices', 'payment-history', invoiceId] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['finance', 'payments'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard', 'finance'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
@@ -162,10 +172,10 @@ export function InvoiceDetailsPage() {
       setUpdatingPayment(null);
       paymentStatusForm.reset();
       setNotice('Payment status updated.');
-      queryClient.invalidateQueries({ queryKey: ['finance', 'invoices', 'payment-summary', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['finance', 'invoices', 'payment-history', invoiceId] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['finance', 'purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['finance', 'payments'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard', 'finance'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
@@ -200,7 +210,7 @@ export function InvoiceDetailsPage() {
   return (
     <div className="space-y-6">
       <Link
-        to="/finance/invoices"
+        to={`${basePath}/invoices`}
         className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
       >
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -264,21 +274,22 @@ export function InvoiceDetailsPage() {
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   Download PDF
                 </button>
-                {NEXT_INVOICE_STATUSES[invoiceQuery.data.status].map((next) => (
-                  <button
-                    key={next}
-                    type="button"
-                    disabled={statusMutation.isPending}
-                    onClick={() => setPendingStatus(next)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      next === 'REJECTED'
-                        ? 'border border-red-300 bg-white text-red-700 hover:bg-red-50'
-                        : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                    }`}
-                  >
-                    Mark {formatEnumLabel(next)}
-                  </button>
-                ))}
+                {!isAuditor &&
+                  NEXT_INVOICE_STATUSES[invoiceQuery.data.status].map((next) => (
+                    <button
+                      key={next}
+                      type="button"
+                      disabled={statusMutation.isPending}
+                      onClick={() => setPendingStatus(next)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+                        next === 'REJECTED'
+                          ? 'border border-red-300 bg-white text-red-700 hover:bg-red-50'
+                          : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                      }`}
+                    >
+                      Mark {formatEnumLabel(next)}
+                    </button>
+                  ))}
               </div>
             </div>
 
@@ -300,8 +311,8 @@ export function InvoiceDetailsPage() {
               <div>
                 <dt className="text-xs font-medium text-slate-500">Purchase Order</dt>
                 <dd className="mt-1 font-mono text-xs text-indigo-700">
-                  <Link to={`/finance/purchase-orders/${invoiceQuery.data.purchaseOrderId}`} className="hover:underline">
-                    {invoiceQuery.data.purchaseOrderId}
+                  <Link to={`${basePath}/purchase-orders/${invoiceQuery.data.purchaseOrderId}`} className="hover:underline">
+                    {poQuery.data?.poNumber ?? invoiceQuery.data.purchaseOrderId}
                   </Link>
                 </dd>
               </div>
@@ -317,16 +328,44 @@ export function InvoiceDetailsPage() {
                   Extract PDF fields with Gemini and run deterministic 2-way PO comparison.
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={processMutation.isPending}
-                onClick={() => processMutation.mutate()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
-              >
-                <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-                {processMutation.isPending ? 'Processing...' : 'Run Extraction & Matching'}
-              </button>
+              {!isAuditor && (
+                <button
+                  type="button"
+                  disabled={processMutation.isPending}
+                  onClick={() => processMutation.mutate()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+                  {processMutation.isPending
+                    ? 'Processing...'
+                    : extractionQuery.data?.status === 'EXTRACTION_FAILED'
+                      ? 'Retry Gemini Extraction'
+                      : 'Run Extraction & Matching'}
+                </button>
+              )}
             </div>
+
+            {invoiceQuery.data.status !== 'VERIFIED' && invoiceQuery.data.status !== 'REJECTED' && (
+              <p className="mt-3 text-xs text-slate-600">
+                Verification eligibility:{' '}
+                {!extractionQuery.data ||
+                extractionQuery.data.status === 'PENDING_EXTRACTION' ||
+                extractionQuery.data.status === 'PROCESSING' ||
+                extractionQuery.data.status === 'EXTRACTION_FAILED' ? (
+                  <span className="font-medium text-amber-700">
+                    Requires completed AI extraction before verification.
+                  </span>
+                ) : (discrepanciesQuery.data ?? []).some((d) => d.resolutionStatus === 'OPEN') ? (
+                  <span className="font-medium text-amber-700">
+                    Resolve or dismiss all open discrepancies before verification.
+                  </span>
+                ) : (
+                  <span className="font-medium text-emerald-700">
+                    Eligible for verification (extraction completed and no open discrepancies).
+                  </span>
+                )}
+              </p>
+            )}
 
             {extractionQuery.isLoading ? (
               <p role="status" className="mt-4 text-xs text-slate-500">
@@ -363,28 +402,116 @@ export function InvoiceDetailsPage() {
                   <p className="text-xs text-red-600">{extractionQuery.data.errorMessage}</p>
                 )}
                 {extractionQuery.data.data && (
-                  <dl className="grid grid-cols-1 gap-3 rounded-lg bg-slate-50 p-4 text-xs sm:grid-cols-3">
-                    <div>
-                      <dt className="text-slate-500">Extracted Vendor</dt>
-                      <dd className="mt-0.5 font-medium text-slate-900">
-                        {extractionQuery.data.data.vendorName || '—'}
-                      </dd>
+                  <div className="space-y-4">
+                    <div className="rounded-lg bg-slate-50 p-4">
+                      <h3 className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
+                        AI-Extracted Header Fields
+                      </h3>
+                      <dl className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
+                        <div>
+                          <dt className="text-slate-500">Extracted Invoice #</dt>
+                          <dd className="mt-0.5 font-mono font-medium text-slate-900">
+                            {extractionQuery.data.data.invoiceNumber || '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Extracted Invoice Date</dt>
+                          <dd className="mt-0.5 text-slate-900">
+                            {extractionQuery.data.data.invoiceDate
+                              ? formatDate(extractionQuery.data.data.invoiceDate)
+                              : '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Extracted Due Date</dt>
+                          <dd className="mt-0.5 text-slate-900">
+                            {extractionQuery.data.data.dueDate
+                              ? formatDate(extractionQuery.data.data.dueDate)
+                              : '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Extracted Vendor</dt>
+                          <dd className="mt-0.5 font-medium text-slate-900">
+                            {extractionQuery.data.data.vendorName || '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Extracted Vendor GSTIN</dt>
+                          <dd className="mt-0.5 font-mono text-slate-900">
+                            {extractionQuery.data.data.vendorGstin || '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Extracted PO #</dt>
+                          <dd className="mt-0.5 font-mono text-slate-900">
+                            {extractionQuery.data.data.poNumber || '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Currency</dt>
+                          <dd className="mt-0.5 text-slate-900">{extractionQuery.data.data.currency || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Extracted Subtotal</dt>
+                          <dd className="mt-0.5 text-slate-900">
+                            {extractionQuery.data.data.subtotal !== null
+                              ? formatCurrencyInr(extractionQuery.data.data.subtotal)
+                              : '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Extracted Tax</dt>
+                          <dd className="mt-0.5 text-slate-900">
+                            {extractionQuery.data.data.taxAmount !== null
+                              ? formatCurrencyInr(extractionQuery.data.data.taxAmount)
+                              : '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-500">Extracted Total</dt>
+                          <dd className="mt-0.5 font-semibold text-slate-900">
+                            {extractionQuery.data.data.totalAmount !== null
+                              ? formatCurrencyInr(extractionQuery.data.data.totalAmount)
+                              : '—'}
+                          </dd>
+                        </div>
+                      </dl>
                     </div>
-                    <div>
-                      <dt className="text-slate-500">Extracted PO #</dt>
-                      <dd className="mt-0.5 font-mono text-slate-900">
-                        {extractionQuery.data.data.poNumber || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-slate-500">Extracted Total</dt>
-                      <dd className="mt-0.5 font-semibold text-slate-900">
-                        {extractionQuery.data.data.totalAmount !== null
-                          ? formatCurrencyInr(extractionQuery.data.data.totalAmount)
-                          : '—'}
-                      </dd>
-                    </div>
-                  </dl>
+
+                    {extractionQuery.data.data.lineItems.length > 0 && (
+                      <div className="overflow-x-auto rounded-lg border border-slate-200">
+                        <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                          <thead className="bg-slate-50">
+                            <tr className="font-medium tracking-wide text-slate-500 uppercase">
+                              <th className="px-3 py-2">Extracted Description</th>
+                              <th className="px-3 py-2 text-right">Qty</th>
+                              <th className="px-3 py-2 text-right">Unit Price</th>
+                              <th className="px-3 py-2 text-right">Tax Rate</th>
+                              <th className="px-3 py-2 text-right">Line Total</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 bg-white">
+                            {extractionQuery.data.data.lineItems.map((item, idx) => (
+                              <tr key={`${item.description ?? 'item'}-${idx}`}>
+                                <td className="px-3 py-2 text-slate-900">{item.description || '—'}</td>
+                                <td className="px-3 py-2 text-right text-slate-700">{item.quantity ?? '—'}</td>
+                                <td className="px-3 py-2 text-right text-slate-700">
+                                  {item.unitPrice !== null ? formatCurrencyInr(item.unitPrice) : '—'}
+                                </td>
+                                <td className="px-3 py-2 text-right text-slate-700">
+                                  {item.taxRate !== null ? `${item.taxRate}%` : '—'}
+                                </td>
+                                <td className="px-3 py-2 text-right font-medium text-slate-900">
+                                  {item.lineTotal !== null ? formatCurrencyInr(item.lineTotal) : '—'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             ) : (
@@ -433,7 +560,7 @@ export function InvoiceDetailsPage() {
                         <th className="py-2.5 pr-4">Actual</th>
                         <th className="py-2.5 pr-4">Status</th>
                         <th className="py-2.5 pr-4">Notes</th>
-                        <th className="py-2.5 text-right">Action</th>
+                        {!isAuditor && <th className="py-2.5 text-right">Action</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -446,20 +573,22 @@ export function InvoiceDetailsPage() {
                             <StatusBadge status={d.resolutionStatus} />
                           </td>
                           <td className="py-3 pr-4 text-xs text-slate-600">{d.resolutionNotes ?? d.description}</td>
-                          <td className="py-3 text-right">
-                            {d.resolutionStatus === 'OPEN' && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  resolveForm.reset({ status: 'RESOLVED', notes: '' });
-                                  setResolvingDiscrepancy(d);
-                                }}
-                                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                              >
-                                Resolve
-                              </button>
-                            )}
-                          </td>
+                          {!isAuditor && (
+                            <td className="py-3 text-right">
+                              {d.resolutionStatus === 'OPEN' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    resolveForm.reset({ status: 'RESOLVED', notes: '' });
+                                    setResolvingDiscrepancy(d);
+                                  }}
+                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  Resolve
+                                </button>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -524,7 +653,8 @@ export function InvoiceDetailsPage() {
               </div>
             )}
 
-            {invoiceQuery.data.status === 'VERIFIED' &&
+            {!isAuditor &&
+              invoiceQuery.data.status === 'VERIFIED' &&
               (paymentSummaryQuery.data?.outstandingBalance ?? 0) > 0 && (
                 <form
                   onSubmit={paymentForm.handleSubmit((values) => recordPaymentMutation.mutate(values))}
@@ -643,7 +773,7 @@ export function InvoiceDetailsPage() {
                         <th className="py-2.5 pr-4">Date</th>
                         <th className="py-2.5 pr-4">Status</th>
                         <th className="py-2.5 pr-4 text-right">Amount</th>
-                        <th className="py-2.5 text-right">Action</th>
+                        {!isAuditor && <th className="py-2.5 text-right">Action</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -658,20 +788,22 @@ export function InvoiceDetailsPage() {
                           <td className="py-3 pr-4 text-right font-medium text-slate-900">
                             {formatCurrencyInr(p.amount)}
                           </td>
-                          <td className="py-3 text-right">
-                            {p.status === 'RECORDED' && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  paymentStatusForm.reset({ status: 'FAILED', reason: '' });
-                                  setUpdatingPayment(p);
-                                }}
-                                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                              >
-                                Update Status
-                              </button>
-                            )}
-                          </td>
+                          {!isAuditor && (
+                            <td className="py-3 text-right">
+                              {p.status === 'RECORDED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    paymentStatusForm.reset({ status: 'FAILED', reason: '' });
+                                    setUpdatingPayment(p);
+                                  }}
+                                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  Update Status
+                                </button>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>

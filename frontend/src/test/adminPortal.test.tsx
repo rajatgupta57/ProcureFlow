@@ -523,4 +523,31 @@ describe('Admin Portal', () => {
     });
     expect(await screen.findByRole('heading', { name: /access restricted/i })).toBeInTheDocument();
   });
+
+  it('paginates VendorsListPage using server-side searchVendors', async () => {
+    const user = userEvent.setup();
+    const searchSpy = vi.spyOn(adminService, 'searchVendors').mockResolvedValue({
+      content: [sampleVendor()],
+      page: 0,
+      size: 10,
+      totalElements: 15,
+      totalPages: 2,
+      last: false,
+    });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/admin/vendors'],
+      token: createTestJwt('ADMIN'),
+    });
+
+    expect(await screen.findByText('Apex Hardware')).toBeInTheDocument();
+    expect(screen.getByText(/Page 1 of 2 \(15 total\)/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^next$/i }));
+    await waitFor(() =>
+      expect(searchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, size: 10 }),
+      ),
+    );
+  });
 });

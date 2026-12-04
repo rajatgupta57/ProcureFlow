@@ -1,5 +1,6 @@
 package com.procureflow.purchaserequest;
 
+import com.procureflow.audit.dto.AuditEventPageResponse;
 import com.procureflow.purchaserequest.dto.PurchaseRequestPageResponse;
 import com.procureflow.purchaserequest.dto.PurchaseRequestRequest;
 import com.procureflow.purchaserequest.dto.PurchaseRequestResponse;
@@ -50,6 +51,17 @@ public class PurchaseRequestController {
     @PreAuthorize("hasAnyRole('EMPLOYEE','ADMIN')")
     public PurchaseRequestResponse getById(@PathVariable UUID employeeId, @AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID requestId) {
         return purchaseRequestService.getById(actor.id(), requestId);
+    }
+
+    @GetMapping("/{requestId}/activity")
+    @PreAuthorize("hasAnyRole('EMPLOYEE','ADMIN')")
+    public AuditEventPageResponse getActivity(
+            @PathVariable UUID employeeId,
+            @AuthenticationPrincipal AuthPrincipal actor,
+            @PathVariable UUID requestId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return purchaseRequestService.getActivity(actor.id(), requestId, page, size);
     }
 
     @PutMapping("/{requestId}")

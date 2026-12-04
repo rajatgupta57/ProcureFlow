@@ -25,6 +25,7 @@ export function ApprovalReviewPage() {
   const queryClient = useQueryClient();
 
   const [dialogMode, setDialogMode] = useState<'approve' | 'reject' | null>(null);
+  const [approvalRemarks, setApprovalRemarks] = useState('');
 
   const requestQuery = useQuery({
     queryKey: ['manager-approvals', 'detail', user?.id, requestId],
@@ -49,7 +50,12 @@ export function ApprovalReviewPage() {
   };
 
   const approveMutation = useMutation({
-    mutationFn: () => managerApprovalService.approve(user!.id, requestId!),
+    mutationFn: () =>
+      managerApprovalService.approve(
+        user!.id,
+        requestId!,
+        approvalRemarks.trim() ? approvalRemarks.trim() : undefined,
+      ),
     onSuccess: (decision) => {
       invalidateApprovalQueries();
       navigate('/manager/approvals', {
@@ -226,6 +232,20 @@ export function ApprovalReviewPage() {
               </span>{' '}
               for {formatCurrencyInr(requestQuery.data.estimatedAmount)}?
             </p>
+            <div className="mt-4">
+              <label htmlFor="approve-remarks" className="block text-xs font-medium text-slate-700">
+                Approval Remarks (optional)
+              </label>
+              <textarea
+                id="approve-remarks"
+                rows={2}
+                maxLength={2000}
+                value={approvalRemarks}
+                onChange={(e) => setApprovalRemarks(e.target.value)}
+                placeholder="Optional note for requester or procurement..."
+                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+              />
+            </div>
             <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"

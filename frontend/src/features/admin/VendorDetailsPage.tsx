@@ -3,6 +3,7 @@ import { AlertCircle, ArrowLeft, Ban, CheckCircle2, Pencil, RotateCcw } from 'lu
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { DashboardErrorState, DashboardLoadingState } from '../../components/common/StatePanels';
+import { useAuth } from '../../hooks/useAuth';
 import { formatDateTime } from '../../lib/format';
 import { adminService } from '../../services/adminService';
 import { ApiError } from '../../services/apiClient';
@@ -10,7 +11,13 @@ import { ApiError } from '../../services/apiClient';
 export function VendorDetailsPage() {
   const { vendorId } = useParams<{ vendorId: string }>();
   const location = useLocation();
-  const basePath = location.pathname.startsWith('/finance') ? '/finance/vendors' : '/admin/vendors';
+  const { user } = useAuth();
+  const isAuditor = user?.role === 'AUDITOR';
+  const basePath = isAuditor
+    ? '/auditor/vendors'
+    : location.pathname.startsWith('/finance')
+      ? '/finance/vendors'
+      : '/admin/vendors';
   const queryClient = useQueryClient();
 
   const initialNotice = (location.state as { notice?: string } | null)?.notice ?? null;
@@ -115,34 +122,36 @@ export function VendorDetailsPage() {
               <p className="mt-1 text-sm text-slate-600">{vendorQuery.data.email}</p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <Link
-                to={`${basePath}/${vendorQuery.data.id}/edit`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                Edit Vendor
-              </Link>
-              {vendorQuery.data.isActive ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeactivate(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+            {!isAuditor && (
+              <div className="flex items-center gap-2">
+                <Link
+                  to={`${basePath}/${vendorQuery.data.id}/edit`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
-                  <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-                  Deactivate
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmReactivate(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  Reactivate
-                </button>
-              )}
-            </div>
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  Edit Vendor
+                </Link>
+                {vendorQuery.data.isActive ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeactivate(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                  >
+                    <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                    Deactivate
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReactivate(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Reactivate
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <dl className="mt-6 grid grid-cols-1 gap-4 border-t border-slate-100 pt-5 text-sm sm:grid-cols-2 lg:grid-cols-3">

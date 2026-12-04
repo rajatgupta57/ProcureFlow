@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft, Ban, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Ban, CheckCircle2, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { AuditActivityTable } from '../../components/common/AuditActivityTable';
@@ -8,7 +8,6 @@ import { StatusBadge } from '../../components/common/StatusBadge';
 import { useAuth } from '../../hooks/useAuth';
 import { formatCurrencyInr, formatDate, formatDateTime } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
-import { dashboardService } from '../../services/dashboardService';
 import { purchaseRequestService } from '../../services/purchaseRequestService';
 
 export function PurchaseRequestDetailsPage() {
@@ -20,6 +19,7 @@ export function PurchaseRequestDetailsPage() {
   const initialNotice = (location.state as { createdMessage?: string } | null)?.createdMessage ?? null;
   const [actionSuccess, setActionSuccess] = useState<string | null>(initialNotice);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [activityPage, setActivityPage] = useState(0);
 
   const requestQuery = useQuery({
     queryKey: ['purchase-requests', 'detail', user?.id, requestId],
@@ -28,8 +28,8 @@ export function PurchaseRequestDetailsPage() {
   });
 
   const activityQuery = useQuery({
-    queryKey: ['dashboard', 'employee', 'activity-for-request', requestId],
-    queryFn: () => dashboardService.getEmployeeDashboard({ recentLimit: 20 }),
+    queryKey: ['purchase-requests', 'activity', user?.id, requestId, activityPage],
+    queryFn: () => purchaseRequestService.getActivity(user!.id, requestId!, activityPage, 20),
     enabled: Boolean(user?.id && requestId),
   });
 
@@ -40,12 +40,12 @@ export function PurchaseRequestDetailsPage() {
       setActionSuccess(`Purchase request ${updated.requestNumber} was cancelled.`);
       queryClient.setQueryData(['purchase-requests', 'detail', user?.id, requestId], updated);
       queryClient.invalidateQueries({ queryKey: ['purchase-requests', 'list'] });
+      queryClient.invalidateQueries({ queryKey: ['purchase-requests', 'activity', user?.id, requestId] });
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'employee'] });
     },
   });
 
-  const matchingEvents =
-    activityQuery.data?.recentActivity.filter((event) => event.entityId === requestId) ?? [];
+  const matchingEvents = activityQuery.data?.items ?? [];
 
   return (
     <div className="space-y-6">
@@ -109,6 +109,15 @@ export function PurchaseRequestDetailsPage() {
 
               {requestQuery.data.status === 'PENDING_APPROVAL' && (
                 <div className="flex items-center gap-2">
+                  {!confirmingCancel && (
+                    <Link
+                      to={`/employee/purchase-requests/${requestQuery.data.id}/edit`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      Edit Request
+                    </Link>
+                  )}
                   {confirmingCancel ? (
                     <>
                       <button
@@ -156,9 +165,15 @@ export function PurchaseRequestDetailsPage() {
                 <dd className="mt-1 text-slate-800">{formatDate(requestQuery.data.requiredDate)}</dd>
               </div>
               <div>
-                <dt className="text-xs font-medium text-slate-500">Assigned Manager ID</dt>
-                <dd className="mt-1 truncate font-mono text-xs text-slate-700">
-                  {requestQuery.data.assignedManagerId}
+                <dt className="text-xs font-medium text-slate-500">Assigned Manager</dt>
+                <dd className="mt-1 text-slate-800">
+                  {requestQuery.data.assignedManagerName || requestQuery.data.assignedManagerId}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-slate-500">Vendor</dt>
+                <dd className="mt-1 text-slate-800">
+                  {requestQuery.data.vendorName || requestQuery.data.vendorId}
                 </dd>
               </div>
               <div>
@@ -228,11 +243,41 @@ export function PurchaseRequestDetailsPage() {
                   </button>
                 </div>
               ) : (
-                <AuditActivityTable
-                  events={matchingEvents}
-                  emptyTitle="No recorded activity events"
-                  emptyDescription="Status transitions and manager approval events for this request will appear here."
-                />
+                <>
+                  <AuditActivityTable
+                    events={matchingEvents}
+                    emptyTitle="No recorded activity events"
+                    emptyDescription="Status transitions and manager approval events for this request will appear here."
+                  />
+                  {activityQuery.data && activityQuery.data.totalPages > 1 && (
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-600">
+                      <span>
+                        Page {activityQuery.data.page + 1} of {activityQuery.data.totalPages} (
+                        {activityQuery.data.totalElements} events)
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={activityPage === 0}
+                          onClick={() => setActivityPage((p) => Math.max(0, p - 1))}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                          Previous
+                        </button>
+                        <button
+                          type="button"
+                          disabled={activityQuery.data.last}
+                          onClick={() => setActivityPage((p) => p + 1)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        >
+                          Next
+                          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </section>

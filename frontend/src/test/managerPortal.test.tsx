@@ -95,8 +95,42 @@ describe('Manager Portal', () => {
 
     await user.click(screen.getByRole('button', { name: /confirm approve/i }));
 
-    await waitFor(() => expect(approveSpy).toHaveBeenCalledWith(pending.assignedManagerId, pending.id));
+    await waitFor(() => expect(approveSpy).toHaveBeenCalledWith(pending.assignedManagerId, pending.id, undefined));
     expect(await screen.findByText(/Request PR-2026-000021 approved/i)).toBeInTheDocument();
+  });
+
+  it('submits optional approval remarks when provided in approve dialog', async () => {
+    const user = userEvent.setup();
+    const pending = samplePendingRequest();
+    vi.spyOn(managerApprovalService, 'getPending').mockResolvedValue(pending);
+    const approveSpy = vi.spyOn(managerApprovalService, 'approve').mockResolvedValue(sampleDecision());
+    vi.spyOn(managerApprovalService, 'history').mockResolvedValue({
+      content: [],
+      page: 0,
+      size: 10,
+      totalElements: 0,
+      totalPages: 0,
+      last: true,
+    });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/manager/approvals/${pending.id}`],
+      token: createTestJwt('MANAGER'),
+    });
+
+    expect(await screen.findByText('Workstation')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^approve$/i }));
+    await user.type(screen.getByLabelText(/approval remarks/i), 'Approved for Q4 onboarding');
+    await user.click(screen.getByRole('button', { name: /confirm approve/i }));
+
+    await waitFor(() =>
+      expect(approveSpy).toHaveBeenCalledWith(
+        pending.assignedManagerId,
+        pending.id,
+        'Approved for Q4 onboarding',
+      ),
+    );
   });
 
   it('requires rejection reason and submits rejection decision', async () => {

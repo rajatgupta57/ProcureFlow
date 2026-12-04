@@ -22,9 +22,15 @@ export const managerApprovalService = {
     return data;
   },
 
-  async approve(managerId: string, requestId: string): Promise<ApprovalDecisionResponse> {
+  async approve(
+    managerId: string,
+    requestId: string,
+    remarks?: string,
+  ): Promise<ApprovalDecisionResponse> {
+    const trimmed = remarks?.trim();
     const { data } = await apiClient.post<ApprovalDecisionResponse>(
       `/api/v1/managers/${managerId}/approvals/${requestId}/approve`,
+      trimmed ? { reason: trimmed } : undefined,
     );
     return data;
   },

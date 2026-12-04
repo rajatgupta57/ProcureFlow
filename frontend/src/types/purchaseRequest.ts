@@ -28,8 +28,11 @@ export interface PurchaseRequestResponse {
   id: string;
   requestNumber: string;
   requestedById: string;
+  requestedByName?: string | null;
   assignedManagerId: string;
+  assignedManagerName?: string | null;
   vendorId: string;
+  vendorName?: string | null;
   title: string;
   description: string;
   estimatedAmount: number;

@@ -689,6 +689,79 @@ class SecurityEndpointsIntegrationTest {
                 jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, employee.getId()));
     }
 
+    @Test
+    void employeePurchaseRequestNamesAndPaginatedActivityEnforceOwnership() throws Exception {
+        Employee manager = createUser("pr-mgr", EmployeeRole.MANAGER, null);
+        Employee owner = createEmployee("pr-owner", manager.getId());
+        Employee other = createEmployee("pr-other", manager.getId());
+        Vendor vendor = createVendor();
+        PurchaseRequest request = createRequest(owner, manager, vendor);
+
+        mvc.perform(auth(get(employeeRoute(owner.getId()) + "/" + request.getId()), owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestedByName").value(owner.getFullName()))
+                .andExpect(jsonPath("$.assignedManagerName").value(manager.getFullName()))
+                .andExpect(jsonPath("$.vendorName").value(vendor.getCompanyName()));
+
+        mvc.perform(auth(get(employeeRoute(owner.getId()) + "/" + request.getId() + "/activity?page=0&size=20"), owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20));
+
+        mvc.perform(auth(get(employeeRoute(other.getId()) + "/" + request.getId() + "/activity"), other))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void managerApprovalAcceptsOptionalRemarksOrEmptyBody() throws Exception {
+        Employee manager = createUser("rem-mgr", EmployeeRole.MANAGER, null);
+        Employee employee = createEmployee("rem-emp", manager.getId());
+        PurchaseRequest req1 = createRequest(employee, manager);
+        PurchaseRequest req2 = createRequest(employee, manager);
+
+        mvc.perform(auth(post(managerRoute(manager.getId()) + "/approvals/" + req1.getId() + "/approve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of("reason", "Approved for Q4"))), manager))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value("APPROVED"))
+                .andExpect(jsonPath("$.reason").value("Approved for Q4"));
+
+        mvc.perform(auth(post(managerRoute(manager.getId()) + "/approvals/" + req2.getId() + "/approve"), manager))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value("APPROVED"));
+    }
+
+    @Test
+    void auditorHasReadOnlyAccessToProcurementAndCannotMutate() throws Exception {
+        Employee auditor = createUser("ro-auditor", EmployeeRole.AUDITOR, null);
+
+        mvc.perform(auth(get("/api/v1/purchase-orders"), auditor)).andExpect(status().isOk());
+        mvc.perform(auth(get("/api/v1/invoices"), auditor)).andExpect(status().isOk());
+        mvc.perform(auth(get("/api/v1/payments"), auditor)).andExpect(status().isOk());
+        mvc.perform(auth(get("/api/v1/vendors/search"), auditor)).andExpect(status().isOk());
+
+        mvc.perform(auth(post("/api/v1/vendors").contentType(MediaType.APPLICATION_JSON)
+                .content(validVendorBody()), auditor)).andExpect(status().isForbidden());
+        byte[] validPoBody = mapper.writeValueAsBytes(Map.of(
+                "purchaseRequestId", UUID.randomUUID(),
+                "vendorId", UUID.randomUUID(),
+                "orderDate", LocalDate.now().toString(),
+                "items", List.of(Map.of("purchaseRequestItemId", UUID.randomUUID(), "unitPrice", 10, "taxRate", 18))));
+        mvc.perform(auth(post("/api/v1/purchase-orders").contentType(MediaType.APPLICATION_JSON)
+                .content(validPoBody), auditor)).andExpect(status().isForbidden());
+        mvc.perform(auth(patch("/api/v1/invoices/" + UUID.randomUUID() + "/status")
+                .param("status", "VERIFIED"), auditor))
+                .andExpect(status().isForbidden());
+        byte[] validPaymentBody = mapper.writeValueAsBytes(Map.of(
+                "transactionReference", "UTR-AUDITOR-TEST",
+                "paymentDate", LocalDate.now().toString(),
+                "amount", 100,
+                "paymentMethod", "BANK_TRANSFER"));
+        mvc.perform(auth(post("/api/v1/payments/invoices/" + UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
+                .content(validPaymentBody), auditor)).andExpect(status().isForbidden());
+    }
+
     private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder request, Employee user) {
         return request.header("Authorization", "Bearer " + jwt.issue(user));
     }

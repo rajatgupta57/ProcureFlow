@@ -2,8 +2,10 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../routes/AppRoutes';
+import { adminService } from '../services/adminService';
 import { ApiError } from '../services/apiClient';
 import { auditService } from '../services/auditService';
+import { financeService } from '../services/financeService';
 import type { AuditEventResponse } from '../types/dashboard';
 import { createTestJwt, renderWithProviders } from './testUtils';
 
@@ -203,5 +205,74 @@ describe('Auditor Portal', () => {
         expect.objectContaining({ actorId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }),
       ),
     );
+  });
+
+  it('renders read-only PO, invoice, payment, and vendor views without mutation controls for AUDITOR', async () => {
+    vi.spyOn(adminService, 'searchVendors').mockResolvedValue({
+      content: [
+        {
+          id: '44444444-4444-4444-4444-444444444444',
+          companyName: 'Acme Supplies',
+          contactPerson: null,
+          email: 'acme@procureflow.test',
+          phone: null,
+          gstin: '27AABCU9603R1ZM',
+          address: null,
+          city: 'Mumbai',
+          state: 'MH',
+          pincode: null,
+          isActive: true,
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
+    vi.spyOn(financeService, 'listVendors').mockResolvedValue([]);
+    vi.spyOn(financeService, 'listPurchaseOrders').mockResolvedValue({
+      content: [
+        {
+          id: '55555555-5555-5555-5555-555555555555',
+          poNumber: 'PO-2026-000099',
+          purchaseRequestId: '66666666-6666-6666-6666-666666666666',
+          requestNumber: 'PR-2026-000099',
+          vendorId: '44444444-4444-4444-4444-444444444444',
+          vendorName: 'Acme Supplies',
+          createdById: '11111111-1111-1111-1111-111111111111',
+          orderDate: '2026-12-01',
+          subtotal: 1000,
+          taxAmount: 180,
+          totalAmount: 1180,
+          status: 'SENT',
+          items: [],
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/auditor/vendors'],
+      token: createTestJwt('AUDITOR'),
+    });
+    expect(await screen.findByText('Acme Supplies')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /new vendor/i })).not.toBeInTheDocument();
+
+    sessionStorage.clear();
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/auditor/purchase-orders'],
+      token: createTestJwt('AUDITOR'),
+    });
+    expect(await screen.findByText('PO-2026-000099')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /new purchase order/i })).not.toBeInTheDocument();
   });
 });

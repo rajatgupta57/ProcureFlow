@@ -3,6 +3,7 @@ package com.procureflow.audit;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -25,4 +26,7 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID>, J
 
     @Query("select ae from AuditEvent ae where ae.occurredAt >= :from and ae.occurredAt < :to order by ae.occurredAt desc, ae.id desc")
     List<AuditEvent> findRecentEvents(@Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
+
+    Page<AuditEvent> findByEntityTypeAndEntityIdOrderByOccurredAtDescIdDesc(
+            String entityType, UUID entityId, Pageable pageable);
 }

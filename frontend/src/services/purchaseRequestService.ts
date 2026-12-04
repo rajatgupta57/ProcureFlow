@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient';
+import type { AuditEventPageResponse } from '../types/audit';
 import type {
   PurchaseRequestPageResponse,
   PurchaseRequestRequest,
@@ -31,6 +32,31 @@ export const purchaseRequestService = {
     const { data } = await apiClient.post<PurchaseRequestResponse>(
       `/api/v1/employees/${employeeId}/purchase-requests`,
       payload,
+    );
+    return data;
+  },
+
+  async update(
+    employeeId: string,
+    requestId: string,
+    payload: PurchaseRequestRequest,
+  ): Promise<PurchaseRequestResponse> {
+    const { data } = await apiClient.put<PurchaseRequestResponse>(
+      `/api/v1/employees/${employeeId}/purchase-requests/${requestId}`,
+      payload,
+    );
+    return data;
+  },
+
+  async getActivity(
+    employeeId: string,
+    requestId: string,
+    page = 0,
+    size = 20,
+  ): Promise<AuditEventPageResponse> {
+    const { data } = await apiClient.get<AuditEventPageResponse>(
+      `/api/v1/employees/${employeeId}/purchase-requests/${requestId}/activity`,
+      { params: { page, size } },
     );
     return data;
   },

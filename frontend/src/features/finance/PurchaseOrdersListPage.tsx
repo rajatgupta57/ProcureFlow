@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DashboardErrorState, DashboardLoadingState, EmptyState } from '../../components/common/StatePanels';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { useAuth } from '../../hooks/useAuth';
 import { formatCurrencyInr, formatDate } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
 import { financeService } from '../../services/financeService';
@@ -19,6 +20,9 @@ const PO_STATUSES: Array<PurchaseOrderStatus | ''> = [
 ];
 
 export function PurchaseOrdersListPage() {
+  const { user } = useAuth();
+  const isAuditor = user?.role === 'AUDITOR';
+  const basePath = isAuditor ? '/auditor' : '/finance';
   const [status, setStatus] = useState<PurchaseOrderStatus | ''>('');
   const [vendorId, setVendorId] = useState('');
   const [page, setPage] = useState(0);
@@ -45,16 +49,20 @@ export function PurchaseOrdersListPage() {
         <div>
           <h1 className="text-xl font-semibold text-slate-900">Purchase Orders</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Create, issue, and track commercial purchase orders with vendors.
+            {isAuditor
+              ? 'Read-only view of commercial purchase orders with vendors.'
+              : 'Create, issue, and track commercial purchase orders with vendors.'}
           </p>
         </div>
-        <Link
-          to="/finance/purchase-orders/new"
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          New Purchase Order
-        </Link>
+        {!isAuditor && (
+          <Link
+            to="/finance/purchase-orders/new"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New Purchase Order
+          </Link>
+        )}
       </div>
 
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
@@ -138,7 +146,7 @@ export function PurchaseOrdersListPage() {
                     {posQuery.data.content.map((po) => (
                       <tr key={po.id} className="hover:bg-slate-50">
                         <td className="py-3 pr-4 font-mono text-xs font-medium text-indigo-700">
-                          <Link to={`/finance/purchase-orders/${po.id}`} className="hover:underline">
+                          <Link to={`${basePath}/purchase-orders/${po.id}`} className="hover:underline">
                             {po.poNumber}
                           </Link>
                           {po.replacesPoNumber && (
