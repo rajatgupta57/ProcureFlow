@@ -13,7 +13,22 @@
 
 ---
 
-## 2. Entity Specifications (13 MVP Tables)
+## 2. Implemented Flyway Schema Summary (V1–V15, 15 Tables)
+
+> **Note:** The detailed column tables below include early design names (e.g., `approval_history`). The authoritative implemented schema in `backend/src/main/resources/db/migration/V1__*.sql` through `V15__*.sql` defines **15 tables**:
+> - `vendors` (V1): `company_name`, `contact_person`, `email`, `phone`, `gstin`, `address`, `city`, `state`, `pincode`, `is_active`
+> - `users` (V2): `full_name`, `email`, `password_hash`, `role`, `manager_id`, `active`
+> - `purchase_requests` & `purchase_request_items` (V3): `request_number`, `requested_by`, `assigned_manager_id`, `vendor_id`, `title`, `reason`, `required_date`, `total_estimated_amount`, `status`
+> - `manager_approval_decisions` (V4): `purchase_request_id`, `manager_id`, `decision`, `reason`, `decided_at`
+> - `purchase_orders` & `purchase_order_items` (V5, V15): `po_number`, `purchase_request_id`, `replaces_purchase_order_id`, partial unique indexes `uq_po_active_per_request` and `uq_po_active_replacement`
+> - `invoices` (V6): `invoice_number`, `purchase_order_id`, `vendor_id`, `invoice_amount`, `tax_amount`, `file_reference`, `original_file_name`, `status`, `payment_status`
+> - `invoice_extractions`, `invoice_extracted_items`, `invoice_discrepancies` (V7, V13): Gemini extraction state, attempts, extracted line items, and discrepancy resolution audit fields
+> - `payments` (V8): `invoice_id`, `transaction_reference` (unique), `amount`, `payment_method`, `status`
+> - `audit_events` (V9, V10): append-only log protected by PostgreSQL trigger `reject_audit_event_mutation()`
+> - `vendor_upload_links` (V11, V12): `VARCHAR(64)` `SHA-256` `token_hash`, `expires_at`, `status`
+> - `system_settings` (V14): `setting_key` (`INVOICE_ROUNDING_TOLERANCE_INR`), `numeric_value`, `updated_by`
+
+## 3. Entity Specifications (Original Design Baseline)
 
 ### 2.1 `users`
 Stores application users, their roles, authentication details, and the reporting manager relationship.

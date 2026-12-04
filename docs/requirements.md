@@ -232,3 +232,24 @@ A successful end-to-end MVP demonstration must show:
 9. **Finance** records partial and full payments against the verified invoice in INR.
 10. An **Auditor** inspects the full history, overrides, and audit logs in read-only mode.
 11. All actions are validated, secured, and auditable.
+
+---
+
+## 9. Implementation Status Classification
+
+| Capability | Status | Notes |
+| :--- | :--- | :--- |
+| **Authentication & RBAC (JWT + BCrypt)** | Implemented | Stateless HS256 JWT + DB active-user check per request across all 5 roles. |
+| **User & Manager Hierarchy Management** | Implemented | Admin directory, provisioning, role/manager assignment, self-role/self-deactivation guards. |
+| **Vendor Lifecycle & Search** | Implemented | Create, edit, deactivate/reactivate, server-side paginated search, active lookup. |
+| **Purchase Requests & Manager Approvals** | Implemented | Create, edit (`PENDING_APPROVAL`), cancel, paginated activity, approve (optional remarks) / reject (mandatory reason), anti-self-approval. |
+| **Purchase Orders & Replacements** | Implemented | Create from approved PRs, status lifecycle, replacement PO for cancelled POs, partial unique constraints. |
+| **Tokenized Public Vendor Upload** | Implemented | 43-char `SecureRandom` tokens (`SHA-256` hashed), PO/prior-invoice metadata, 30-day expiry, revocable, reusable. |
+| **AI Invoice Extraction (Google Gemini)** | Implemented with limitations | Real `GeminiInvoiceExtractor` (`gemini-2.5-flash`) with timeout/retry; automated tests run against deterministic mocks rather than paid live API. |
+| **2-Way PO Matching & Discrepancy Resolution** | Implemented | Cumulative amount/line-quantity matching, configurable INR rounding tolerance, mandatory resolution notes before verification. |
+| **Payments & PO Lifecycle Recalculation** | Implemented | Partial/full payments (`RECORDED`, `FAILED`, `REVERSED`), overpay prevention, automatic `PARTIALLY_BILLED` / `COMPLETED` transitions. |
+| **Immutable Audit Trail & Dashboards** | Implemented | PostgreSQL trigger-enforced append-only `audit_events`, sensitive-key redaction, 5 role dashboards. |
+| **System Settings** | Implemented | Admin-configurable `INVOICE_ROUNDING_TOLERANCE_INR` with pessimistic locking and cache sync. |
+| **Invoice File Storage** | Implemented with limitations | Local filesystem (`LocalFileStorageService`) with UUID keys and sanitization; single-node only (cloud object storage deferred). |
+| **Docker, Production Config & CI/CD** | Implemented with limitations | Multi-stage Dockerfiles, Compose, `application-prod.yaml`, and GitHub Actions CI implemented; local Docker runtime unavailable on current dev machine. |
+| **3-Way Matching / Payment Gateway / Multi-Currency** | Deferred / Not Implemented | Explicitly out of scope for MVP. |

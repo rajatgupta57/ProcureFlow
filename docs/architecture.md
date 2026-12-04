@@ -34,10 +34,12 @@ The application solves a realistic B2B procurement problem while maintaining a c
                v                              v
 +-------------------------------+  +--------------------------+
 |      PostgreSQL Database      |  |    Google Gemini API     |
-|   (13 Tables, Relational,     |  |   (Invoice OCR / Data    |
-|    Transactions, Constraints) |  |        Extraction)       |
+|   (15 Tables, Flyway V1-V15,  |  |   (Invoice OCR / Data    |
+|    Locks, Triggers, Indexes)  |  |        Extraction)       |
 +-------------------------------+  +--------------------------+
 ```
+
+> **Note:** Section 2.2 below reflects the implemented feature-package layout (`com.procureflow.<domain>`). Earlier design sketches referenced `config/`/`common/`/`approval/`/`user/` packages which were consolidated into domain packages during implementation.
 
 ---
 
@@ -75,102 +77,29 @@ The codebase is organized by business feature modules to maintain high cohesion 
 
 ```
 com.procureflow
-|
-|-- ProcureFlowApplication.java
-|
-|-- config/
-|   |-- SecurityConfig.java
-|   |-- OpenApiConfig.java
-|   |-- AsyncConfig.java
-|   |-- FileStorageConfig.java
-|   |-- JpaAuditingConfig.java
-|
-|-- common/
-|   |-- exception/
-|   |   |-- GlobalExceptionHandler.java (RFC 7807 ProblemDetail)
-|   |   |-- ResourceNotFoundException.java
-|   |   |-- BusinessRuleException.java
-|   |   |-- UnauthorizedActionException.java
-|   |   |-- DiscrepancyException.java
-|   |-- storage/
-|   |   |-- FileStorageService.java (Interface)
-|   |   |-- LocalFileSystemStorageService.java
-|   |-- response/
-|   |   |-- PageResponse.java (Generic pagination wrapper)
-|
-|-- security/
-|   |-- JwtTokenProvider.java
-|   |-- JwtAuthenticationFilter.java
-|   |-- UserPrincipal.java
-|   |-- CustomUserDetailsService.java
-|   |-- SecurityUtils.java (Current user context helpers)
-|
-|-- user/
-|   |-- controller/UserController.java
-|   |-- service/UserService.java
-|   |-- repository/UserRepository.java
-|   |-- entity/User.java
-|   |-- dto/ (UserResponseDto, CreateUserRequestDto, etc.)
-|
-|-- auth/
-|   |-- controller/AuthController.java
-|   |-- service/AuthService.java
-|   |-- dto/ (LoginRequestDto, AuthTokenResponseDto)
-|
-|-- vendor/
-|   |-- controller/VendorController.java
-|   |-- service/VendorService.java
-|   |-- repository/VendorRepository.java
-|   |-- entity/Vendor.java
-|   |-- dto/
-|
-|-- purchaserequest/
-|   |-- controller/PurchaseRequestController.java
-|   |-- service/PurchaseRequestService.java
-|   |-- repository/PurchaseRequestRepository.java
-|   |-- entity/PurchaseRequest.java
-|   |-- entity/PurchaseRequestItem.java
-|   |-- dto/
-|
-|-- approval/
-|   |-- controller/ApprovalController.java
-|   |-- service/ApprovalService.java
-|   |-- repository/ApprovalHistoryRepository.java
-|   |-- entity/ApprovalHistory.java
-|   |-- dto/
-|
-|-- purchaseorder/
-|   |-- controller/PurchaseOrderController.java
-|   |-- service/PurchaseOrderService.java
-|   |-- repository/PurchaseOrderRepository.java
-|   |-- repository/PurchaseOrderItemRepository.java
-|   |-- entity/PurchaseOrder.java
-|   |-- entity/PurchaseOrderItem.java
-|   |-- dto/
-|
-|-- invoice/
-|   |-- controller/InvoiceController.java (Internal Finance endpoints)
-|   |-- controller/PublicVendorUploadController.java (Public tokenized upload)
-|   |-- service/InvoiceService.java
-|   |-- service/InvoiceMatchingService.java (2-way comparison logic)
-|   |-- service/AsyncGeminiExtractionService.java (LLM integration)
-|   |-- service/VendorUploadLinkService.java (Token lifecycle)
-|   |-- repository/InvoiceRepository.java
-|   |-- repository/InvoiceItemRepository.java
-|   |-- repository/InvoiceDiscrepancyRepository.java
-|   |-- repository/VendorUploadLinkRepository.java
-|   |-- entity/Invoice.java
-|   |-- entity/InvoiceItem.java
-|   |-- entity/InvoiceDiscrepancy.java
-|   |-- entity/VendorUploadLink.java
-|   |-- dto/
-|
-|-- payment/
-|   |-- controller/PaymentController.java
-|   |-- service/PaymentService.java
-|   |-- repository/PaymentRepository.java
-|   |-- entity/Payment.java
-|   |-- dto/
+|-- ProcureflowApplication.java
+|-- controller/           (HealthController)
+|-- auth/                 (AuthController, AuthService, JwtService, JwtAuthenticationFilter, SecurityConfiguration)
+|-- employee/             (EmployeeController, UserController, EmployeeService, EmployeeRepository, Employee)
+|-- vendor/               (VendorController, VendorService, VendorRepository, Vendor)
+|-- purchaserequest/      (PurchaseRequestController, PurchaseRequestService, PurchaseRequest, PurchaseRequestItem)
+|-- managerapproval/      (ManagerApprovalController, ManagerApprovalService, ManagerApprovalDecision)
+|-- purchaseorder/        (PurchaseOrderController, PurchaseOrderService, PurchaseOrderLifecycleService, PurchaseOrder)
+|-- vendorupload/         (VendorUploadLinkController, VendorUploadLinkService, VendorUploadLink)
+|-- invoice/              (InvoiceController, InvoiceService, LocalFileStorageService, Invoice)
+|   |-- processing/       (InvoiceProcessingController, InvoiceProcessingService, InvoiceProcessingStateService,
+|                          GeminiInvoiceExtractor, MoneyComparison, InvoiceExtraction, InvoiceDiscrepancy)
+|-- payment/              (PaymentController, PaymentService, PaymentRepository, Payment)
+|-- settings/             (SystemSettingsController, SystemSettingsService, SystemSetting)
+|-- audit/                (AuditController, AuditService, AuditEventRepository, AuditEvent)
+|-- dashboard/            (DashboardController, DashboardService)
+```
+
+### 2.3 Container & Runtime Topology (Phase 10.6)
+
+- **PostgreSQL (`postgres:17-alpine`):** Internal Compose network (`procureflow-net`), persistent `procureflow_pgdata` volume, `pg_isready` health check.
+- **Backend (`eclipse-temurin:25-jre`):** Non-root `procureflow` user, `SPRING_PROFILES_ACTIVE=prod` (`application-prod.yaml`), persistent `procureflow_uploads` volume at `/var/lib/procureflow/uploads`, `/actuator/health` health check, graceful shutdown.
+- **Frontend (`nginxinc/nginx-unprivileged:1.27-alpine`):** Non-root Nginx serving Vite production bundle with SPA fallback (`try_files $uri $uri/ /index.html`), `/health` endpoint, `/api/` reverse proxy, and light/dark theme + SVG brand assets (`frontend/public/branding/`).
 |
 |-- audit/
 |   |-- service/AuditService.java

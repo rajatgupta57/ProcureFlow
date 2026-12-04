@@ -4,7 +4,20 @@
 
 # ProcureFlow
 
+**AI-Assisted B2B Procurement, 2-Way Invoice Matching & Payment Governance Platform**
+
+![Java](https://img.shields.io/badge/Java-25-007396?style=flat-square)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-6DB33F?style=flat-square)
+![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?style=flat-square)
+![Flyway](https://img.shields.io/badge/Flyway-V1--V15-CC0200?style=flat-square)
+
 ProcureFlow is an AI-assisted Procurement, Invoice Matching, and Payment Tracking Platform for small and medium-sized businesses. It provides end-to-end procurement governance from purchase requisition and manager approval through purchase order issuance, tokenized vendor invoice submission, deterministic 2-way PO matching backed by Google Gemini extraction, discrepancy resolution, payment tracking, and an immutable audit trail.
+
+### Business Problem & Solution
+- **Problem:** SMB procurement often relies on spreadsheets and ad-hoc emails, resulting in unapproved purchases, duplicate or over-billed vendor invoices, manual PDF data entry, and missing audit trails.
+- **Solution:** ProcureFlow enforces structured RBAC workflows, manager hierarchy routing, SHA-256 tokenized vendor uploads, split-transaction Gemini PDF extraction with deterministic cumulative matching, pessimistic concurrency locks, and trigger-protected audit logs.
 
 ---
 
@@ -235,8 +248,34 @@ ProcureFlow/
 │   ├── nginx.conf                # SPA fallback, /health endpoint, /api proxy
 │   ├── package.json
 │   └── src/...
-└── docs/                         # Requirements, architecture, and database design docs
+└── docs/                         # Requirements, architecture, DB design, demo, resume & interview docs
 ```
+
+---
+
+## Financial Correctness & Concurrency Safeguards
+
+- **Exact Monetary Arithmetic:** All monetary values use `BigDecimal` mapped to `NUMERIC(15, 2)` in PostgreSQL (zero floating-point types).
+- **Split-Transaction AI Processing:** `InvoiceProcessingService` acquires a short processing lock, releases all DB locks during the external Gemini HTTP call, and reacquires `PurchaseOrder` and `InvoiceExtraction` locks in `InvoiceProcessingStateService` for deterministic cumulative matching.
+- **Pessimistic Row Locks & Partial Unique Indexes:** `PESSIMISTIC_WRITE` locks serialize payment recording (`PaymentService`), discrepancy resolution (`InvoiceProcessingService`), PO replacement (`PurchaseOrderService`), and system settings updates (`SystemSettingsService`), reinforced by PostgreSQL partial unique indexes (`uq_po_active_per_request`, `uq_po_active_replacement`).
+- **Configurable Rounding Tolerance:** Admin-managed `INVOICE_ROUNDING_TOLERANCE_INR` (`0.00`–`10.00` INR) handles minor rounding differences without silently accepting material over-billing.
+
+## Database Design Overview
+
+- **15 PostgreSQL Tables** managed across **15 Flyway Migrations (`V1`–`V15`)** with `spring.jpa.hibernate.ddl-auto=validate`.
+- **Append-Only Audit Trail:** PostgreSQL `BEFORE UPDATE OR DELETE` trigger (`reject_audit_event_mutation()`) enforces immutability on `audit_events`.
+- See [docs/database-design.md](docs/database-design.md) for full schema details.
+
+---
+
+## Documentation & Portfolio Guides
+
+- [System Architecture](docs/architecture.md)
+- [Software Requirements & Status Matrix](docs/requirements.md)
+- [Database Design (V1–V15)](docs/database-design.md)
+- [Step-by-Step Demo & Troubleshooting Guide](docs/demo-guide.md)
+- [Resume Project Entry](docs/resume-project-entry.md)
+- [Interview Preparation & Q&A](docs/interview-preparation.md)
 
 ---
 
@@ -247,3 +286,9 @@ ProcureFlow/
 - **Gemini API Dependency:** Live AI invoice extraction requires a valid `GEMINI_API_KEY` and outbound connectivity to Google's Gemini API; automated tests use deterministic mocks.
 - **Browser E2E Testing:** Frontend workflows are verified with Vitest and React Testing Library (`jsdom`); real-browser Playwright E2E tests are not yet configured.
 - **Local Docker Verification:** Docker Engine is not installed in the current local development environment, so image builds and Compose startup rely on CI (`docker` job) for automated execution.
+
+## Future Improvements
+
+- Migrate invoice binary storage behind `FileStorageService` to S3-compatible object storage for multi-instance deployments.
+- Add Playwright browser E2E smoke tests against the Docker Compose stack in CI.
+- Add 3-way matching (Goods Receipt Notes), multi-currency FX support, and automated payment gateway webhooks.
