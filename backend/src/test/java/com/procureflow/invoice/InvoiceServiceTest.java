@@ -9,6 +9,10 @@ import com.procureflow.audit.AuditService;
 import com.procureflow.invoice.dto.InvoiceRequest;
 import com.procureflow.invoice.exception.InvoiceRuleException;
 import com.procureflow.invoice.exception.InvoiceFileNotFoundException;
+import com.procureflow.invoice.processing.ExtractionStatus;
+import com.procureflow.invoice.processing.InvoiceDiscrepancyRepository;
+import com.procureflow.invoice.processing.InvoiceExtraction;
+import com.procureflow.invoice.processing.InvoiceExtractionRepository;
 import com.procureflow.purchaseorder.PurchaseOrder;
 import com.procureflow.purchaseorder.PurchaseOrderRepository;
 import com.procureflow.purchaseorder.PurchaseOrderStatus;
@@ -45,7 +49,6 @@ class InvoiceServiceTest {
     @Test void registersPartialInvoiceAndAllowsAnotherInvoiceForSamePo() throws Exception {
         stubEligiblePo();
         when(employees.existsByIdAndRoleAndActiveTrue(eq(financeId), any())).thenReturn(true);
-        when(purchaseOrders.findById(poId)).thenReturn(Optional.of(po));
         when(invoices.existsByVendor_IdAndInvoiceNumber(any(), any())).thenReturn(false);
         when(storage.store(any())).thenReturn(new FileStorageService.StoredFile(UUID.randomUUID()+".pdf", "scan.pdf", 8));
         when(invoices.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
@@ -64,7 +67,7 @@ class InvoiceServiceTest {
         when(po.getStatus()).thenReturn(PurchaseOrderStatus.SENT);
         when(po.getVendor()).thenReturn(vendor);
         when(employees.existsByIdAndRoleAndActiveTrue(eq(financeId), any())).thenReturn(true);
-        when(purchaseOrders.findById(poId)).thenReturn(Optional.of(po));
+        when(purchaseOrders.findByIdForUpdate(poId)).thenReturn(Optional.of(po));
         when(invoices.existsByVendor_IdAndInvoiceNumber(vendorId, "INV-1")).thenReturn(true);
         assertThrows(InvoiceRuleException.class, () -> service.register(financeId, request("INV-1"), validPdf()));
         verifyNoInteractions(storage);
@@ -75,8 +78,50 @@ class InvoiceServiceTest {
         assertThrows(InvoiceRuleException.class, () -> service.register(financeId, request("X"),
                 new MockMultipartFile("file", "x.pdf", "application/pdf", "not pdf".getBytes())));
         when(po.getStatus()).thenReturn(PurchaseOrderStatus.COMPLETED);
-        when(purchaseOrders.findById(poId)).thenReturn(Optional.of(po));
+        when(purchaseOrders.findByIdForUpdate(poId)).thenReturn(Optional.of(po));
         assertThrows(InvoiceRuleException.class, () -> service.register(financeId, request("X"), validPdf()));
+    }
+
+    @Test void verificationRequiresMatchedOrResolvedExtractionAndNoOpenDiscrepancies() {
+        InvoiceExtractionRepository extractionRepo = mock(InvoiceExtractionRepository.class);
+        InvoiceDiscrepancyRepository discrepancyRepo = mock(InvoiceDiscrepancyRepository.class);
+        InvoiceService guardedService = new InvoiceService(
+                invoices, purchaseOrders, employees, storage, audit, extractionRepo, discrepancyRepo);
+
+        UUID invoiceId = UUID.randomUUID();
+        when(po.getId()).thenReturn(poId);
+        Invoice inv = new Invoice(invoiceId, "INV-GUARD", po, vendor, LocalDate.now(), null,
+                BigDecimal.TEN, null, UUID.randomUUID() + ".pdf", "inv.pdf", 10);
+        inv.transitionTo(InvoiceStatus.UNDER_REVIEW);
+
+        when(employees.existsByIdAndRoleAndActiveTrue(financeId, com.procureflow.employee.EmployeeRole.FINANCE))
+                .thenReturn(true);
+        when(invoices.findById(invoiceId)).thenReturn(Optional.of(inv));
+
+        // Missing extraction -> rejected
+        when(extractionRepo.findByInvoiceId(invoiceId)).thenReturn(Optional.empty());
+        assertThrows(InvoiceRuleException.class,
+                () -> guardedService.updateStatus(financeId, invoiceId, InvoiceStatus.VERIFIED));
+
+        // Discrepancy still open -> rejected
+        InvoiceExtraction discFound = new InvoiceExtraction(invoiceId);
+        discFound.start();
+        discFound.complete("{}", BigDecimal.TEN, true);
+        when(extractionRepo.findByInvoiceId(invoiceId)).thenReturn(Optional.of(discFound));
+        assertThrows(InvoiceRuleException.class,
+                () -> guardedService.updateStatus(financeId, invoiceId, InvoiceStatus.VERIFIED));
+
+        // Marked RESOLVED, but an OPEN discrepancy row still exists -> rejected
+        discFound.markResolved();
+        when(discrepancyRepo.existsByInvoiceIdAndStatus(invoiceId, "OPEN")).thenReturn(true);
+        assertThrows(InvoiceRuleException.class,
+                () -> guardedService.updateStatus(financeId, invoiceId, InvoiceStatus.VERIFIED));
+
+        // Zero OPEN discrepancies -> succeeds
+        when(discrepancyRepo.existsByInvoiceIdAndStatus(invoiceId, "OPEN")).thenReturn(false);
+        when(invoices.saveAndFlush(inv)).thenReturn(inv);
+        var verified = guardedService.updateStatus(financeId, invoiceId, InvoiceStatus.VERIFIED);
+        assertEquals(InvoiceStatus.VERIFIED, verified.status());
     }
 
     @Test void enforcesInvoiceStatusTransitions() {
@@ -105,7 +150,7 @@ class InvoiceServiceTest {
         when(po.getStatus()).thenReturn(PurchaseOrderStatus.SENT);
         when(po.getVendor()).thenReturn(vendor);
         when(po.getId()).thenReturn(poId);
-        when(purchaseOrders.findById(poId)).thenReturn(Optional.of(po));
+        when(purchaseOrders.findByIdForUpdate(poId)).thenReturn(Optional.of(po));
     }
     private MockMultipartFile validPdf() { return new MockMultipartFile("file", "x.pdf", "application/pdf", "%PDF-1.7".getBytes()); }
 }

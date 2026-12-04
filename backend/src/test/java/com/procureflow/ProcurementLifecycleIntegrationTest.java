@@ -176,16 +176,23 @@ class ProcurementLifecycleIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         JsonNode discArray = mapper.readTree(discJson);
         assertTrue(discArray.size() >= 1);
-        UUID discId = UUID.fromString(discArray.get(0).get("id").asText());
-
-        mvc.perform(auth(patch("/api/v1/invoices/discrepancies/" + discId + "/resolution")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsBytes(Map.of("status", "RESOLVED", "notes", "Vendor confirmed discount"))), finance))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.resolutionStatus").value("RESOLVED"));
 
         mvc.perform(auth(patch("/api/v1/invoices/" + inv1Id + "/status").param("status", "UNDER_REVIEW"), finance))
                 .andExpect(status().isOk());
+
+        // Cannot verify while OPEN discrepancies remain
+        mvc.perform(auth(patch("/api/v1/invoices/" + inv1Id + "/status").param("status", "VERIFIED"), finance))
+                .andExpect(status().isBadRequest());
+
+        for (JsonNode discNode : discArray) {
+            UUID discId = UUID.fromString(discNode.get("id").asText());
+            mvc.perform(auth(patch("/api/v1/invoices/discrepancies/" + discId + "/resolution")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(mapper.writeValueAsBytes(Map.of("status", "RESOLVED", "notes", "Vendor confirmed discount"))), finance))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.resolutionStatus").value("RESOLVED"));
+        }
+
         mvc.perform(auth(patch("/api/v1/invoices/" + inv1Id + "/status").param("status", "VERIFIED"), finance))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("VERIFIED"));

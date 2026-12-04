@@ -10,6 +10,10 @@ import com.procureflow.invoice.dto.InvoiceResponse;
 import com.procureflow.invoice.exception.InvoiceNotFoundException;
 import com.procureflow.invoice.exception.InvoiceFileNotFoundException;
 import com.procureflow.invoice.exception.InvoiceRuleException;
+import com.procureflow.invoice.processing.ExtractionStatus;
+import com.procureflow.invoice.processing.InvoiceDiscrepancyRepository;
+import com.procureflow.invoice.processing.InvoiceExtraction;
+import com.procureflow.invoice.processing.InvoiceExtractionRepository;
 import com.procureflow.purchaseorder.PurchaseOrder;
 import com.procureflow.purchaseorder.PurchaseOrderRepository;
 import com.procureflow.purchaseorder.PurchaseOrderStatus;
@@ -37,11 +41,21 @@ public class InvoiceService {
     private final EmployeeRepository employees;
     private final FileStorageService storage;
     private final AuditService audit;
+    private final InvoiceExtractionRepository extractions;
+    private final InvoiceDiscrepancyRepository discrepancies;
 
     public InvoiceService(InvoiceRepository invoices, PurchaseOrderRepository purchaseOrders,
             EmployeeRepository employees, FileStorageService storage, AuditService audit) {
+        this(invoices, purchaseOrders, employees, storage, audit, null, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public InvoiceService(InvoiceRepository invoices, PurchaseOrderRepository purchaseOrders,
+            EmployeeRepository employees, FileStorageService storage, AuditService audit,
+            InvoiceExtractionRepository extractions, InvoiceDiscrepancyRepository discrepancies) {
         this.invoices = invoices; this.purchaseOrders = purchaseOrders;
         this.employees = employees; this.storage = storage; this.audit = audit;
+        this.extractions = extractions; this.discrepancies = discrepancies;
     }
 
     @Transactional
@@ -59,7 +73,7 @@ public class InvoiceService {
 
     private InvoiceResponse registerForPurchaseOrder(UUID actorId, InvoiceRequest request, MultipartFile file, boolean vendorUpload) {
         validateFile(file);
-        PurchaseOrder po = purchaseOrders.findById(request.purchaseOrderId())
+        PurchaseOrder po = purchaseOrders.findByIdForUpdate(request.purchaseOrderId())
                 .orElseThrow(() -> new PurchaseOrderNotFoundException(request.purchaseOrderId()));
         if (po.getStatus() != PurchaseOrderStatus.SENT && po.getStatus() != PurchaseOrderStatus.PARTIALLY_BILLED)
             throw new InvoiceRuleException("Invoices can only be registered against SENT or PARTIALLY_BILLED purchase orders");
@@ -118,6 +132,9 @@ public class InvoiceService {
         if (!employees.existsByIdAndRoleAndActiveTrue(financeUserId, EmployeeRole.FINANCE))
             throw new InvoiceRuleException("An active Finance user is required to update invoice status");
         Invoice invoice = requireInvoice(invoiceId);
+        if (status == InvoiceStatus.VERIFIED) {
+            ensureReadyForVerification(invoiceId);
+        }
         InvoiceStatus previous = invoice.getStatus();
         try { invoice.transitionTo(status); }
         catch (IllegalStateException ex) { throw new InvoiceRuleException(ex.getMessage()); }
@@ -125,6 +142,23 @@ public class InvoiceService {
         audit.record(financeUserId, AuditAction.INVOICE_STATUS_CHANGED, "INVOICE", invoiceId,
                 java.util.Map.of("previousStatus", previous.name(), "newStatus", saved.getStatus().name()));
         return InvoiceResponse.from(saved);
+    }
+
+    private void ensureReadyForVerification(UUID invoiceId) {
+        if (extractions != null) {
+            InvoiceExtraction extraction = extractions.findByInvoiceId(invoiceId)
+                    .orElseThrow(() -> new InvoiceRuleException(
+                            "Invoice must be extracted and matched before verification"));
+            if (extraction.getStatus() != ExtractionStatus.MATCHED
+                    && extraction.getStatus() != ExtractionStatus.RESOLVED) {
+                throw new InvoiceRuleException(
+                        "Invoice cannot be verified while extraction status is " + extraction.getStatus().name());
+            }
+        }
+        if (discrepancies != null && discrepancies.existsByInvoiceIdAndStatus(invoiceId, "OPEN")) {
+            throw new InvoiceRuleException(
+                    "All open discrepancies must be resolved or dismissed before verifying the invoice");
+        }
     }
 
     public DownloadedInvoice download(UUID id) {
