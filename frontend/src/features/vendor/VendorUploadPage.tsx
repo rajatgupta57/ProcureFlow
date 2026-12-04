@@ -6,7 +6,6 @@ import {
   FileText,
   Lock,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
@@ -14,8 +13,10 @@ import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useParams } from 'react-router-dom';
 import { z } from 'zod';
+import { BrandLogo } from '../../components/common/BrandLogo';
 import { DashboardLoadingState, EmptyState } from '../../components/common/StatePanels';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ThemeToggle } from '../../components/common/ThemeToggle';
 import { formatCurrencyInr, formatDate, formatDateTime } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
 import { vendorUploadService } from '../../services/vendorUploadService';
@@ -146,22 +147,22 @@ export function VendorUploadPage() {
   const isLinkActive = linkQuery.data?.status === 'ACTIVE';
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <header className="border-b border-[var(--border)] bg-[var(--surface)]">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div>
-              <span className="text-sm font-semibold tracking-tight text-slate-900">ProcureFlow</span>
-              <p className="text-[11px] text-slate-500">Secure Vendor Invoice Portal</p>
-            </div>
+          <div className="flex items-center gap-3">
+            <BrandLogo variant="full" />
+            <span className="hidden border-l border-[var(--border)] pl-3 text-xs text-[var(--muted-foreground)] sm:inline">
+              Secure Vendor Invoice Portal
+            </span>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-            <Lock className="h-3 w-3" aria-hidden="true" />
-            Tokenized Upload
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-medium text-[var(--muted-foreground)]">
+              <Lock className="h-3 w-3" aria-hidden="true" />
+              Tokenized Upload
+            </span>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 

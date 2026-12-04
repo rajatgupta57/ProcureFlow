@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Lock, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
+import { BrandLogo } from '../../components/common/BrandLogo';
+import { ThemeToggle } from '../../components/common/ThemeToggle';
 import { useAuth } from '../../hooks/useAuth';
 import { ApiError } from '../../services/apiClient';
 import { ROLE_DASHBOARD_PATHS } from '../../types/auth';
@@ -53,17 +55,20 @@ export function LoginPage() {
   const bannerMessage = submitError ?? sessionMessage;
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-12 sm:px-6 lg:px-8">
+    <div className="relative flex min-h-screen flex-col justify-center bg-[var(--background)] px-4 py-12 text-[var(--foreground)] sm:px-6 lg:px-8">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+        <ThemeToggle />
+      </div>
       <div className="mx-auto w-full max-w-md">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm">
-            <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+          <div className="mb-3 flex justify-center">
+            <BrandLogo className="h-10" />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">ProcureFlow</h1>
-          <p className="mt-1 text-sm text-slate-600">Sign in to your procurement workspace</p>
+          <h1 className="sr-only">ProcureFlow</h1>
+          <p className="mt-1 text-sm text-[var(--muted-foreground)]">Sign in to your procurement workspace</p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm sm:p-8">
           {bannerMessage && (
             <div
               role="alert"

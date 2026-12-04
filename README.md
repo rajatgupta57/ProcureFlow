@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="frontend/public/branding/procureflow-logo-light.svg" alt="ProcureFlow" height="44" />
+</p>
+
 # ProcureFlow
 
 ProcureFlow is an AI-assisted Procurement, Invoice Matching, and Payment Tracking Platform for small and medium-sized businesses. It provides end-to-end procurement governance from purchase requisition and manager approval through purchase order issuance, tokenized vendor invoice submission, deterministic 2-way PO matching backed by Google Gemini extraction, discrepancy resolution, payment tracking, and an immutable audit trail.
@@ -30,6 +34,7 @@ ProcureFlow is an AI-assisted Procurement, Invoice Matching, and Payment Trackin
 - **AI Extraction & 2-Way PO Matching:** Google Gemini extracts structured invoice headers and line items; the backend performs deterministic cumulative matching against the PO using configurable INR rounding tolerance (`INVOICE_ROUNDING_TOLERANCE_INR`).
 - **Discrepancies & Payments:** Open discrepancies block invoice verification until resolved or dismissed with justification. Verified invoices support partial/full payment recording (`RECORDED`, `FAILED`, `REVERSED`) without overpaying.
 - **Immutable Audit Trail & Dashboards:** Append-only `audit_events` (enforced by a PostgreSQL trigger) with sensitive-key redaction, actor lookup, and role-specific dashboards.
+- **Brand Identity & Light/Dark Theme System:** Original ProcureFlow SVG brand assets (`frontend/public/branding/`) and a persistent, accessible light/dark theme (`localStorage` + `prefers-color-scheme` + no-flash startup script) across all 7 role portals and the public vendor upload portal.
 
 ### Technology Stack
 - **Backend:** Java 25, Spring Boot 4.2.0 (Web MVC, Data JPA / Hibernate, Spring Security, Validation, Actuator), PostgreSQL, Flyway (V1–V15), Maven Wrapper.

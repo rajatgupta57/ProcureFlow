@@ -5,13 +5,13 @@ export function DashboardLoadingState({ label = 'Loading dashboard...' }: { labe
     <div className="space-y-6" role="status" aria-live="polite">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[0, 1, 2, 3].map((idx) => (
-          <div key={idx} className="h-28 animate-pulse rounded-xl border border-slate-200 bg-white p-5">
-            <div className="h-3 w-24 rounded bg-slate-200" />
-            <div className="mt-4 h-7 w-20 rounded bg-slate-200" />
+          <div key={idx} className="h-28 animate-pulse rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+            <div className="h-3 w-24 rounded bg-[var(--surface-muted)]" />
+            <div className="mt-4 h-7 w-20 rounded bg-[var(--surface-muted)]" />
           </div>
         ))}
       </div>
-      <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-white py-12 text-sm text-slate-500">
+      <div className="flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] py-12 text-sm text-[var(--muted-foreground)]">
         {label}
       </div>
     </div>
@@ -54,10 +54,10 @@ export function DashboardErrorState({
 
 export function EmptyState({ title, description }: { title: string; description: string }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center">
-      <Inbox className="h-7 w-7 text-slate-400" aria-hidden="true" />
-      <p className="mt-2 text-sm font-medium text-slate-700">{title}</p>
-      <p className="mt-1 text-xs text-slate-500">{description}</p>
+    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border)] px-4 py-8 text-center">
+      <Inbox className="h-7 w-7 text-[var(--muted-foreground)]" aria-hidden="true" />
+      <p className="mt-2 text-sm font-medium text-[var(--foreground)]">{title}</p>
+      <p className="mt-1 text-xs text-[var(--muted-foreground)]">{description}</p>
     </div>
   );
 }

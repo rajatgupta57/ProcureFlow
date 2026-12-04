@@ -9,10 +9,11 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Receipt,
   Settings,
   Shield,
-  ShieldCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -20,6 +21,8 @@ import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { ROLE_DASHBOARD_PATHS, ROLE_LABELS, type EmployeeRole } from '../../types/auth';
+import { BrandLogo } from '../common/BrandLogo';
+import { ThemeToggle } from '../common/ThemeToggle';
 
 const ROLE_NAV_ITEMS: Record<EmployeeRole, Array<{ label: string; to: string; icon: typeof LayoutDashboard }>> = {
   EMPLOYEE: [
@@ -58,12 +61,13 @@ const ROLE_NAV_ITEMS: Record<EmployeeRole, Array<{ label: string; to: string; ic
 export function AppLayout() {
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   if (!user) return null;
 
   const navItems = ROLE_NAV_ITEMS[user.role];
 
-  const navList = (
+  const renderNavList = (collapsed = false) => (
     <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Main navigation">
       {navItems.map((item) => {
         const Icon = item.icon;
@@ -71,17 +75,19 @@ export function AppLayout() {
           <NavLink
             key={item.to}
             to={item.to}
+            title={collapsed ? item.label : undefined}
+            aria-label={collapsed ? item.label : undefined}
             onClick={() => setMobileMenuOpen(false)}
             className={({ isActive }) =>
-              `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+              `flex items-center ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'} rounded-lg py-2 text-sm font-medium transition ${
                 isActive
-                  ? 'bg-indigo-50 text-indigo-700'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  ? 'bg-[var(--sidebar-active)] text-[var(--accent-foreground)]'
+                  : 'text-[var(--sidebar-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]'
               }`
             }
           >
             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{item.label}</span>
+            {!collapsed && <span>{item.label}</span>}
           </NavLink>
         );
       })}
@@ -89,81 +95,105 @@ export function AppLayout() {
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+    <div className="flex min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       {/* Desktop sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
-        <div className="flex h-16 items-center gap-2.5 border-b border-slate-200 px-5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div>
-            <span className="text-sm font-semibold tracking-tight text-slate-900">ProcureFlow</span>
-            <p className="text-[11px] text-slate-500">Procurement Platform</p>
-          </div>
+      <aside
+        className={`hidden shrink-0 flex-col border-r border-[var(--border)] bg-[var(--sidebar-background)] transition-all lg:flex ${
+          sidebarCollapsed ? 'w-18' : 'w-64'
+        }`}
+      >
+        <div
+          className={`flex h-16 items-center border-b border-[var(--border)] ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          }`}
+        >
+          <BrandLogo variant={sidebarCollapsed ? 'icon' : 'full'} />
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="rounded-lg p-1.5 text-[var(--muted-foreground)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+            >
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
-        {navList}
-        <div className="border-t border-slate-200 p-4">
-          <p className="truncate text-xs font-medium text-slate-900">{user.email}</p>
-          <p className="mt-0.5 text-xs text-slate-500">{ROLE_LABELS[user.role]}</p>
-        </div>
+        {sidebarCollapsed && (
+          <div className="flex justify-center border-b border-[var(--border)] py-2">
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="rounded-lg p-1.5 text-[var(--muted-foreground)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+            >
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {renderNavList(sidebarCollapsed)}
+        {!sidebarCollapsed && (
+          <div className="border-t border-[var(--border)] p-4">
+            <p className="truncate text-xs font-medium text-[var(--foreground)]">{user.email}</p>
+            <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">{ROLE_LABELS[user.role]}</p>
+          </div>
+        )}
       </aside>
 
       {/* Mobile sidebar drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-40 flex lg:hidden" role="dialog" aria-modal="true">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-slate-900/50"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-50 flex w-64 flex-col bg-white shadow-xl">
-            <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
-                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                </div>
-                <span className="text-sm font-semibold text-slate-900">ProcureFlow</span>
-              </div>
+          <aside className="relative z-50 flex w-64 flex-col bg-[var(--sidebar-background)] shadow-xl">
+            <div className="flex h-16 items-center justify-between border-b border-[var(--border)] px-4">
+              <BrandLogo variant="full" />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                className="rounded-lg p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {navList}
+            {renderNavList(false)}
           </aside>
         </div>
       )}
 
       {/* Main content shell */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden"
+              className="rounded-lg p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+            <span className="inline-flex items-center rounded-md bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-medium text-[var(--foreground)]">
               {ROLE_LABELS[user.role]} Workspace
             </span>
           </div>
 
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <div className="hidden text-right sm:block">
-              <p className="text-xs font-medium text-slate-900">{user.email}</p>
-              <p className="text-[11px] text-slate-500">{ROLE_LABELS[user.role]}</p>
+              <p className="text-xs font-medium text-[var(--foreground)]">{user.email}</p>
+              <p className="text-[11px] text-[var(--muted-foreground)]">{ROLE_LABELS[user.role]}</p>
             </div>
             <button
               type="button"
               onClick={() => logout()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Sign out</span>

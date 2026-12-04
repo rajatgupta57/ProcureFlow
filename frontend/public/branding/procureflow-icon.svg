@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="ProcureFlow Icon">
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#4F46E5"/>
+  <path d="M20 21H37C41.4183 21 45 24.5817 45 29C45 33.4183 41.4183 37 37 37H26V45" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="20" cy="21" r="3.5" fill="#FFFFFF"/>
+  <circle cx="26" cy="45" r="3.5" fill="#34D399"/>
+  <path d="M35 42L39.5 46.5L48 37" stroke="#34D399" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
