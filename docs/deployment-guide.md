@@ -51,7 +51,11 @@ Browser (HTTPS / TLS)
 | `JWT_SECRET` | `<48-byte-random-base64>` | Generate via `openssl rand -base64 48` (>= 32 bytes required). |
 | `JWT_ACCESS_TOKEN_TTL_SECONDS` | `900` | 15 minutes default. |
 | `CORS_ALLOWED_ORIGIN` | `https://<your-frontend-domain>` | Exact HTTPS origin(s) of the deployed frontend (supports comma-separated origins, no trailing slash). |
-| `INVOICE_STORAGE_DIR` | `/var/lib/procureflow/uploads` | Must match the attached persistent volume mount path. |
+| `INVOICE_STORAGE_PROVIDER` | `local` or `supabase` | Defaults to `local`. Set to `supabase` for ephemeral-disk hosts (e.g., Render Free). |
+| `INVOICE_STORAGE_DIR` | `/var/lib/procureflow/uploads` | Required for `local`; matches the persistent volume mount path. |
+| `SUPABASE_URL` | `https://<project-ref>.supabase.co` | Required only when `INVOICE_STORAGE_PROVIDER=supabase`. |
+| `SUPABASE_BUCKET` | `procureflow-invoices` | Private Supabase Storage bucket name (when using `supabase`). |
+| `SUPABASE_SERVICE_ROLE_KEY` | `<supabase-service-role-key>` | Backend-only secret; never expose to frontend or logs. |
 | `GEMINI_API_KEY` | `<google-ai-studio-key>` | Required for live PDF extraction; app starts without it. |
 | `GEMINI_TIMEOUT_MS` | `15000` | HTTP timeout for Gemini calls. |
 | `GEMINI_MAX_ATTEMPTS` | `2` | Retry count (1..3). |

@@ -32,6 +32,7 @@ procureflow:
   gemini:
     api-key: ${GEMINI_API_KEY:}
   invoice:
+    storage-provider: ${INVOICE_STORAGE_PROVIDER:local}
     storage-dir: ${INVOICE_STORAGE_DIR:./uploads/invoices}
 management:
   endpoint:

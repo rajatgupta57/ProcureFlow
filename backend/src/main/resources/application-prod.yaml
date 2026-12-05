@@ -50,7 +50,12 @@ procureflow:
     timeout-ms: ${GEMINI_TIMEOUT_MS:15000}
     max-attempts: ${GEMINI_MAX_ATTEMPTS:2}
   invoice:
-    storage-dir: ${INVOICE_STORAGE_DIR}
+    storage-provider: ${INVOICE_STORAGE_PROVIDER:local}
+    storage-dir: ${INVOICE_STORAGE_DIR:/var/lib/procureflow/uploads}
+    supabase:
+      url: ${SUPABASE_URL:}
+      bucket: ${SUPABASE_BUCKET:procureflow-invoices}
+      service-role-key: ${SUPABASE_SERVICE_ROLE_KEY:}
 
 management:
   endpoints:
