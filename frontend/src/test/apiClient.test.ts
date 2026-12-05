@@ -1,6 +1,6 @@
 import { AxiosHeaders, type AxiosAdapter } from 'axios';
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, apiClient, configureApiAuth } from '../services/apiClient';
+import { ApiError, apiClient, configureApiAuth, publicApiClient } from '../services/apiClient';
 
 describe('API Client', () => {
   it('attaches Bearer token and triggers unauthorized callback on 401 for protected routes', async () => {
@@ -64,5 +64,28 @@ describe('API Client', () => {
     expect((caught as ApiError).status).toBe(403);
     expect((caught as ApiError).message).toBe('Access denied');
     expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('configures finite request timeouts and maps ECONNABORTED to Request Timeout', async () => {
+    expect(apiClient.defaults.timeout).toBe(65_000);
+    expect(publicApiClient.defaults.timeout).toBe(65_000);
+
+    const mockAdapter: AxiosAdapter = async (config) => {
+      throw {
+        isAxiosError: true,
+        code: 'ECONNABORTED',
+        message: 'timeout of 65000ms exceeded',
+        config,
+      };
+    };
+
+    await expect(
+      publicApiClient.post('/api/v1/auth/login', {}, { adapter: mockAdapter }),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 0,
+      title: 'Request Timeout',
+      message: 'The request timed out. The server may still be waking up—please try again.',
+    });
   });
 });

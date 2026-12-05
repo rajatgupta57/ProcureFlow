@@ -92,6 +92,24 @@ describe('Authentication', () => {
     });
   });
 
+  it('resets loading state and shows timeout error when login request times out', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(authService, 'login').mockRejectedValue(
+      new ApiError(0, 'Request Timeout', 'The request timed out. The server may still be waking up—please try again.'),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ['/login'] });
+
+    await user.type(screen.getByLabelText(/corporate email/i), 'admin@procureflow.test');
+    await user.type(screen.getByLabelText(/password/i), 'test-password');
+    await user.click(screen.getByRole('button', { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/timed out/i);
+      expect(screen.getByRole('button', { name: /sign in/i })).toBeEnabled();
+    });
+  });
+
   it('rejects expired or malformed JWT tokens', () => {
     expect(parseAuthUserFromJwt('not.a.jwt')).toBeNull();
     const expired = createTestJwt('EMPLOYEE', { expOffsetSeconds: -60 });
