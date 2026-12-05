@@ -53,6 +53,7 @@ jobs:
           JWT_SECRET: ci-only-non-production-jwt-secret-minimum-32-bytes
           CORS_ALLOWED_ORIGIN: http://localhost:5173
           INVOICE_STORAGE_DIR: ${{ runner.temp }}/procureflow-uploads
+          SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 4
         run: ./backend/mvnw -f backend/pom.xml -B test
 
   frontend:
