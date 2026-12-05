@@ -2,6 +2,7 @@ package com.procureflow.auth;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.procureflow.employee.EmployeeRepository;
+import jakarta.servlet.DispatcherType;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -43,7 +44,11 @@ public class SecurityConfiguration {
                     response.setStatus(HttpStatus.FORBIDDEN.value()); response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                     mapper.writeValue(response.getOutputStream(), Map.of("status", 403, "error", "Forbidden", "message", "You are not permitted to perform this action"));
                 }))
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/api/v1/auth/login", "/api/v1/vendor-upload/**", "/api/v1/health", "/actuator/health").permitAll().anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers("/api/v1/auth/login", "/api/v1/vendor-upload/**", "/api/v1/health",
+                                "/actuator/health", "/actuator/health/**").permitAll()
+                        .anyRequest().authenticated())
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class).build();
     }
