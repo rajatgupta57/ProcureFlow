@@ -45,6 +45,11 @@ export function PurchaseOrderDetailsPage() {
 
   const statusMutation = useMutation({
     mutationFn: (nextStatus: PurchaseOrderStatus) => financeService.updatePurchaseOrderStatus(poId!, nextStatus),
+    onMutate: () => {
+      setNotice(null);
+      generateLinkMutation.reset();
+      revokeLinkMutation.reset();
+    },
     onSuccess: (updated) => {
       setPendingStatus(null);
       setNotice(`Purchase order ${updated.poNumber} updated to ${updated.status}.`);
@@ -59,6 +64,11 @@ export function PurchaseOrderDetailsPage() {
   const generateLinkMutation = useMutation({
     mutationFn: (regenerate: boolean) =>
       regenerate ? financeService.regenerateUploadLink(poId!) : financeService.generateUploadLink(poId!),
+    onMutate: () => {
+      setNotice(null);
+      statusMutation.reset();
+      revokeLinkMutation.reset();
+    },
     onSuccess: (res) => {
       setGeneratedUrl(res.uploadUrl);
       setNotice('Vendor upload link generated. Copy and share it securely with the vendor.');
@@ -68,6 +78,11 @@ export function PurchaseOrderDetailsPage() {
 
   const revokeLinkMutation = useMutation({
     mutationFn: () => financeService.revokeUploadLink(poId!),
+    onMutate: () => {
+      setNotice(null);
+      statusMutation.reset();
+      generateLinkMutation.reset();
+    },
     onSuccess: () => {
       setGeneratedUrl(null);
       setNotice('Vendor upload link revoked.');
@@ -342,13 +357,24 @@ export function PurchaseOrderDetailsPage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="po-status-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !statusMutation.isPending) setPendingStatus(null);
+          }}
         >
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">Confirm Status Change</h2>
+            <h2 id="po-status-modal-title" className="text-base font-semibold text-slate-900">
+              Confirm Status Change
+            </h2>
             <p className="mt-2 text-sm text-slate-600">
               Transition <span className="font-mono font-medium">{poQuery.data.poNumber}</span> to{' '}
               <span className="font-medium text-slate-900">{pendingStatus}</span>?
             </p>
+            {statusMutation.error && (
+              <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {statusMutation.error instanceof ApiError ? statusMutation.error.message : 'Unable to update purchase order status.'}
+              </div>
+            )}
             <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"

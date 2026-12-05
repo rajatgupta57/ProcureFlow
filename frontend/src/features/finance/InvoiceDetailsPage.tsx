@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { DashboardErrorState, DashboardLoadingState, EmptyState } from '../../components/common/StatePanels';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useAuth } from '../../hooks/useAuth';
-import { formatCurrencyInr, formatDate, formatDateTime, formatEnumLabel } from '../../lib/format';
+import { formatCurrencyInr, formatDate, formatDateTime, formatEnumLabel, localTodayIso } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
 import { financeService } from '../../services/financeService';
 import type { DiscrepancyResponse, PaymentMethod, PaymentResponse } from '../../types/finance';
@@ -88,8 +88,19 @@ export function InvoiceDetailsPage() {
     enabled: Boolean(invoiceId),
   });
 
+  const clearOtherFeedback = (active: 'status' | 'process' | 'resolve' | 'payment' | 'paymentStatus') => {
+    setNotice(null);
+    setDownloadError(null);
+    if (active !== 'status') statusMutation.reset();
+    if (active !== 'process') processMutation.reset();
+    if (active !== 'resolve') resolveMutation.reset();
+    if (active !== 'payment') recordPaymentMutation.reset();
+    if (active !== 'paymentStatus') paymentStatusMutation.reset();
+  };
+
   const statusMutation = useMutation({
     mutationFn: (status: InvoiceStatus) => financeService.updateInvoiceStatus(invoiceId!, status),
+    onMutate: () => clearOtherFeedback('status'),
     onSuccess: (updated) => {
       setPendingStatus(null);
       setNotice(`Invoice ${updated.invoiceNumber} updated to ${updated.status}.`);
@@ -101,6 +112,7 @@ export function InvoiceDetailsPage() {
 
   const processMutation = useMutation({
     mutationFn: () => financeService.triggerProcessing(invoiceId!),
+    onMutate: () => clearOtherFeedback('process'),
     onSuccess: () => {
       setNotice('AI extraction and PO matching completed.');
       queryClient.invalidateQueries({ queryKey: ['finance', 'invoices', 'extraction', invoiceId] });
@@ -116,6 +128,7 @@ export function InvoiceDetailsPage() {
   const resolveMutation = useMutation({
     mutationFn: (values: z.infer<typeof resolveSchema>) =>
       financeService.resolveDiscrepancy(resolvingDiscrepancy!.id, values),
+    onMutate: () => clearOtherFeedback('resolve'),
     onSuccess: () => {
       setResolvingDiscrepancy(null);
       resolveForm.reset();
@@ -128,7 +141,7 @@ export function InvoiceDetailsPage() {
     resolver: zodResolver(paymentSchema),
     defaultValues: {
       transactionReference: '',
-      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentDate: localTodayIso(),
       amount: 0,
       paymentMethod: 'BANK_TRANSFER',
       notes: '',
@@ -144,10 +157,11 @@ export function InvoiceDetailsPage() {
         paymentMethod: values.paymentMethod as PaymentMethod,
         notes: values.notes?.trim() || undefined,
       }),
+    onMutate: () => clearOtherFeedback('payment'),
     onSuccess: () => {
       paymentForm.reset({
         transactionReference: '',
-        paymentDate: new Date().toISOString().slice(0, 10),
+        paymentDate: localTodayIso(),
         amount: 0,
         paymentMethod: 'BANK_TRANSFER',
         notes: '',
@@ -168,6 +182,7 @@ export function InvoiceDetailsPage() {
   const paymentStatusMutation = useMutation({
     mutationFn: (values: z.infer<typeof paymentStatusSchema>) =>
       financeService.changePaymentStatus(updatingPayment!.id, values),
+    onMutate: () => clearOtherFeedback('paymentStatus'),
     onSuccess: () => {
       setUpdatingPayment(null);
       paymentStatusForm.reset();
@@ -817,18 +832,34 @@ export function InvoiceDetailsPage() {
 
       {/* Invoice status confirmation dialog */}
       {pendingStatus && invoiceQuery.data && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="inv-status-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !statusMutation.isPending) setPendingStatus(null);
+          }}
+        >
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">Confirm Invoice Status</h2>
+            <h2 id="inv-status-modal-title" className="text-base font-semibold text-slate-900">
+              Confirm Invoice Status
+            </h2>
             <p className="mt-2 text-sm text-slate-600">
               Update invoice <span className="font-mono font-medium">{invoiceQuery.data.invoiceNumber}</span> to{' '}
               <span className="font-medium text-slate-900">{pendingStatus}</span>?
             </p>
+            {statusMutation.error && (
+              <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {statusMutation.error instanceof ApiError ? statusMutation.error.message : 'Unable to update invoice status.'}
+              </div>
+            )}
             <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
+                disabled={statusMutation.isPending}
                 onClick={() => setPendingStatus(null)}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700"
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 disabled:opacity-60"
               >
                 Cancel
               </button>
@@ -847,14 +878,29 @@ export function InvoiceDetailsPage() {
 
       {/* Discrepancy resolution dialog */}
       {resolvingDiscrepancy && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="resolve-discrepancy-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !resolveMutation.isPending) setResolvingDiscrepancy(null);
+          }}
+        >
           <form
             onSubmit={resolveForm.handleSubmit((values) => resolveMutation.mutate(values))}
             noValidate
             className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg"
           >
-            <h2 className="text-base font-semibold text-slate-900">Resolve Discrepancy</h2>
+            <h2 id="resolve-discrepancy-modal-title" className="text-base font-semibold text-slate-900">
+              Resolve Discrepancy
+            </h2>
             <p className="mt-1 text-xs text-slate-600">{resolvingDiscrepancy.description}</p>
+            {resolveMutation.error && (
+              <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {resolveMutation.error instanceof ApiError ? resolveMutation.error.message : 'Unable to resolve discrepancy.'}
+              </div>
+            )}
             <div className="mt-4 space-y-3">
               <div>
                 <label htmlFor="res-status" className="block text-xs font-medium text-slate-700">
@@ -906,14 +952,29 @@ export function InvoiceDetailsPage() {
 
       {/* Payment status update dialog */}
       {updatingPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="payment-status-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !paymentStatusMutation.isPending) setUpdatingPayment(null);
+          }}
+        >
           <form
             onSubmit={paymentStatusForm.handleSubmit((values) => paymentStatusMutation.mutate(values))}
             noValidate
             className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg"
           >
-            <h2 className="text-base font-semibold text-slate-900">Update Payment Status</h2>
+            <h2 id="payment-status-modal-title" className="text-base font-semibold text-slate-900">
+              Update Payment Status
+            </h2>
             <p className="mt-1 font-mono text-xs text-slate-600">{updatingPayment.transactionReference}</p>
+            {paymentStatusMutation.error && (
+              <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {paymentStatusMutation.error instanceof ApiError ? paymentStatusMutation.error.message : 'Unable to update payment status.'}
+              </div>
+            )}
             <div className="mt-4 space-y-3">
               <div>
                 <label htmlFor="ps-status" className="block text-xs font-medium text-slate-700">

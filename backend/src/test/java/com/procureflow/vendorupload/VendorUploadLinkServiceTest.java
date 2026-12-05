@@ -129,6 +129,24 @@ class VendorUploadLinkServiceTest {
                 eq("INVOICE"), eq(invoiceId), anyMap());
     }
 
+    @Test void statusAllowsFinanceAuditorAndAdmin() {
+        UUID auditorId = UUID.randomUUID();
+        when(employees.existsByIdAndRoleInAndActiveTrue(
+                eq(auditorId),
+                argThat(roles -> roles.containsAll(java.util.List.of(
+                        EmployeeRole.FINANCE, EmployeeRole.AUDITOR, EmployeeRole.ADMIN)))))
+                .thenReturn(true);
+        when(purchaseOrders.existsById(poId)).thenReturn(true);
+        VendorUploadLink active = new VendorUploadLink(UUID.randomUUID(), poId, "d".repeat(64), finance,
+                Instant.now(), Instant.now().plusSeconds(500));
+        when(links.findFirstByPurchaseOrderIdAndStatusOrderByCreatedAtDesc(poId, "ACTIVE"))
+                .thenReturn(Optional.of(active));
+
+        var result = service.status(auditorId, poId);
+        assertEquals("ACTIVE", result.status());
+        assertEquals(poId, result.purchaseOrderId());
+    }
+
     private String hashToken(String token) {
         try { return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
                 .digest(token.getBytes(java.nio.charset.StandardCharsets.US_ASCII))); }

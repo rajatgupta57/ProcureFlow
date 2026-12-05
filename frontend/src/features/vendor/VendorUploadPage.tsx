@@ -17,7 +17,7 @@ import { BrandLogo } from '../../components/common/BrandLogo';
 import { DashboardLoadingState, EmptyState } from '../../components/common/StatePanels';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
-import { formatCurrencyInr, formatDate, formatDateTime } from '../../lib/format';
+import { formatCurrencyInr, formatDate, formatDateTime, localTodayIso } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
 import { vendorUploadService } from '../../services/vendorUploadService';
 import type { InvoiceResponse } from '../../types/vendorUpload';
@@ -67,7 +67,7 @@ export function VendorUploadPage() {
     resolver: zodResolver(submissionSchema),
     defaultValues: {
       invoiceNumber: '',
-      invoiceDate: new Date().toISOString().slice(0, 10),
+      invoiceDate: localTodayIso(),
       dueDate: '',
       invoiceAmount: 0,
       taxAmount: undefined,
@@ -99,7 +99,7 @@ export function VendorUploadPage() {
       if (fileInputRef.current) fileInputRef.current.value = '';
       reset({
         invoiceNumber: '',
-        invoiceDate: new Date().toISOString().slice(0, 10),
+        invoiceDate: localTodayIso(),
         dueDate: '',
         invoiceAmount: 0,
         taxAmount: undefined,
@@ -337,7 +337,8 @@ export function VendorUploadPage() {
                     type="number"
                     step="0.01"
                     {...register('taxAmount', {
-                      setValueAs: (value: string) => (value === '' ? undefined : Number(value)),
+                      setValueAs: (value: unknown) =>
+                        value === '' || value === undefined || value === null ? undefined : Number(value),
                     })}
                     className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
                   />

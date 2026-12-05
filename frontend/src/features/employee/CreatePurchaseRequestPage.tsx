@@ -7,11 +7,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { DashboardErrorState, DashboardLoadingState } from '../../components/common/StatePanels';
 import { useAuth } from '../../hooks/useAuth';
-import { formatCurrencyInr } from '../../lib/format';
+import { formatCurrencyInr, localTodayIso } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
 import { purchaseRequestService } from '../../services/purchaseRequestService';
-
-const todayIso = () => new Date().toISOString().slice(0, 10);
 
 const itemSchema = z.object({
   itemName: z.string().trim().min(1, 'Item name is required').max(150, 'Max 150 characters'),
@@ -20,18 +18,19 @@ const itemSchema = z.object({
   estimatedUnitPrice: z.coerce.number().min(0, 'Unit price cannot be negative'),
 });
 
-const createRequestSchema = z.object({
-  title: z.string().trim().min(1, 'Title is required').max(150, 'Max 150 characters'),
-  description: z.string().trim().min(1, 'Business justification is required').max(4000, 'Max 4000 characters'),
-  requiredDate: z
-    .string()
-    .min(1, 'Required date is required')
-    .refine((val) => val >= todayIso(), 'Required date must be today or in the future'),
-  vendorId: z.string().trim().uuid('Select an active vendor'),
-  items: z.array(itemSchema).min(1, 'At least one line item is required').max(100, 'Maximum 100 items allowed'),
-});
+const buildRequestSchema = (allowPastDate: boolean) =>
+  z.object({
+    title: z.string().trim().min(1, 'Title is required').max(150, 'Max 150 characters'),
+    description: z.string().trim().min(1, 'Business justification is required').max(4000, 'Max 4000 characters'),
+    requiredDate: z
+      .string()
+      .min(1, 'Required date is required')
+      .refine((val) => allowPastDate || val >= localTodayIso(), 'Required date must be today or in the future'),
+    vendorId: z.string().trim().uuid('Select an active vendor'),
+    items: z.array(itemSchema).min(1, 'At least one line item is required').max(100, 'Maximum 100 items allowed'),
+  });
 
-type CreateRequestFormValues = z.infer<typeof createRequestSchema>;
+type CreateRequestFormValues = z.infer<ReturnType<typeof buildRequestSchema>>;
 
 export function CreatePurchaseRequestPage() {
   const { requestId } = useParams<{ requestId: string }>();
@@ -59,11 +58,11 @@ export function CreatePurchaseRequestPage() {
     watch,
     formState: { errors },
   } = useForm<CreateRequestFormValues>({
-    resolver: zodResolver(createRequestSchema),
+    resolver: zodResolver(buildRequestSchema(isEdit)),
     defaultValues: {
       title: '',
       description: '',
-      requiredDate: todayIso(),
+      requiredDate: localTodayIso(),
       vendorId: '',
       items: [{ itemName: '', description: '', quantity: 1, estimatedUnitPrice: 0 }],
     },

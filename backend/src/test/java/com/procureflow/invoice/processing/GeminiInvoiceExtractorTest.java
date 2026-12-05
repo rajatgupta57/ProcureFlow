@@ -20,5 +20,11 @@ class GeminiInvoiceExtractorTest {
     @Test void rejectsMalformedAndNegativeFinancialValues() {
         assertThrows(Exception.class, () -> extractor.parse("not json"));
         assertThrows(IllegalArgumentException.class, () -> extractor.parse("{\"totalAmount\":-5}"));
+        assertThrows(IllegalArgumentException.class, () -> extractor.parse("{\"subtotal\":-1}"));
+        assertThrows(IllegalArgumentException.class, () -> extractor.parse("{\"taxAmount\":-1}"));
+        assertThrows(com.fasterxml.jackson.core.JsonProcessingException.class, () -> extractor.parse("{\"lineItems\":[null]}"));
+        assertThrows(IllegalArgumentException.class, () -> extractor.parse(
+                "{\"lineItems\":[{\"description\":\"Paper\",\"quantity\":1,\"unitPrice\":-10}]}"));
+        assertThrows(IllegalStateException.class, () -> extractor.extract(new byte[] {1, 2, 3}));
     }
 }

@@ -8,6 +8,7 @@ import java.util.UUID;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -24,6 +25,7 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
     Optional<PurchaseOrder> findFirstByReplacesPurchaseOrder_IdOrderByCreatedAtDesc(UUID replacedPurchaseOrderId);
     boolean existsByReplacesPurchaseOrder_Id(UUID replacedPurchaseOrderId);
 
+    @EntityGraph(attributePaths = {"vendor", "purchaseRequest", "replacesPurchaseOrder"})
     @Query("select distinct po from PurchaseOrder po where "
             + "(:status is null or po.status = :status) and "
             + "(:vendorId is null or po.vendor.id = :vendorId) and "

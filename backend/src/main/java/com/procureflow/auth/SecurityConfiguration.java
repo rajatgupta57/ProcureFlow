@@ -28,7 +28,13 @@ public class SecurityConfiguration {
     @Bean JwtAuthenticationFilter jwtAuthenticationFilter(JwtService jwt, EmployeeRepository employees) {
         return new JwtAuthenticationFilter(jwt, employees);
     }
-    @Bean SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter, ObjectMapper mapper) throws Exception {
+    @Bean RateLimitFilter rateLimitFilter(
+            @Value("${procureflow.security.rate-limit.login-per-minute:60}") int loginMaxPerMinute,
+            @Value("${procureflow.security.rate-limit.vendor-upload-per-minute:60}") int vendorUploadMaxPerMinute,
+            ObjectMapper mapper) {
+        return new RateLimitFilter(loginMaxPerMinute, vendorUploadMaxPerMinute, mapper);
+    }
+    @Bean SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter, RateLimitFilter rateLimitFilter, ObjectMapper mapper) throws Exception {
         return http.csrf(csrf -> csrf.disable()).cors(cors -> { }).sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, exception) -> {
                     response.setStatus(HttpStatus.UNAUTHORIZED.value()); response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -38,10 +44,15 @@ public class SecurityConfiguration {
                     mapper.writeValue(response.getOutputStream(), Map.of("status", 403, "error", "Forbidden", "message", "You are not permitted to perform this action"));
                 }))
                 .authorizeHttpRequests(auth -> auth.requestMatchers("/api/v1/auth/login", "/api/v1/vendor-upload/**", "/api/v1/health", "/actuator/health").permitAll().anyRequest().authenticated())
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class).build();
     }
     @Bean CorsConfigurationSource corsConfigurationSource(@Value("${procureflow.security.cors-allowed-origin:http://localhost:5173}") String origin) {
-        CorsConfiguration config = new CorsConfiguration(); config.setAllowedOrigins(java.util.List.of(origin));
+        java.util.List<String> origins = java.util.Arrays.stream(origin.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isBlank())
+                .toList();
+        CorsConfiguration config = new CorsConfiguration(); config.setAllowedOrigins(origins);
         config.setAllowedMethods(java.util.List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(java.util.List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT));
         config.setAllowCredentials(false);

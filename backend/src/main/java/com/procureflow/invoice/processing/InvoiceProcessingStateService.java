@@ -16,6 +16,8 @@ import com.procureflow.purchaseorder.PurchaseOrderRepository;
 import com.procureflow.purchaseorder.exception.PurchaseOrderNotFoundException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -83,7 +85,12 @@ public class InvoiceProcessingStateService {
         }
 
         if (state.getStatus() == ExtractionStatus.PROCESSING) {
-            throw new InvoiceRuleException("Invoice is already being processed");
+            Instant lockTimestamp = state.getUpdatedAt() != null ? state.getUpdatedAt() : state.getStartedAt();
+            if (lockTimestamp != null && lockTimestamp.plus(Duration.ofSeconds(300)).isBefore(Instant.now())) {
+                state.resetStaleProcessing();
+            } else {
+                throw new InvoiceRuleException("Invoice is already being processed");
+            }
         }
         if (state.getStatus() != ExtractionStatus.PENDING_EXTRACTION
                 && state.getStatus() != ExtractionStatus.EXTRACTION_FAILED) {

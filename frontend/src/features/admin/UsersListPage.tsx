@@ -329,18 +329,34 @@ export function UsersListPage() {
       )}
 
       {pendingRoleChange && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="users-role-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !roleMutation.isPending) setPendingRoleChange(null);
+          }}
+        >
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">Confirm Role Update</h2>
+            <h2 id="users-role-modal-title" className="text-base font-semibold text-slate-900">
+              Confirm Role Update
+            </h2>
             <p className="mt-2 text-sm text-slate-600">
               Change role of user <span className="font-mono text-xs">{pendingRoleChange.userId}</span> to{' '}
               <span className="font-semibold text-slate-900">{ROLE_LABELS[pendingRoleChange.role]}</span>?
             </p>
+            {roleMutation.error && (
+              <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {roleMutation.error instanceof ApiError ? roleMutation.error.message : 'Unable to update role.'}
+              </div>
+            )}
             <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
+                disabled={roleMutation.isPending}
                 onClick={() => setPendingRoleChange(null)}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700"
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 disabled:opacity-60"
               >
                 Cancel
               </button>

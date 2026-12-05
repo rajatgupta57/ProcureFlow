@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -29,6 +30,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     java.math.BigDecimal sumInvoiceAmountsForPo(@Param("poId") UUID poId);
     boolean existsByVendor_IdAndInvoiceNumber(UUID vendorId, String invoiceNumber);
     List<Invoice> findAllByPurchaseOrder_IdOrderByCreatedAtDesc(UUID purchaseOrderId);
+    @EntityGraph(attributePaths = {"vendor", "purchaseOrder"})
     @Query("select i from Invoice i where (:poId is null or i.purchaseOrder.id = :poId) "
             + "and (:vendorId is null or i.vendor.id = :vendorId) "
             + "and (:status is null or i.status = :status)")

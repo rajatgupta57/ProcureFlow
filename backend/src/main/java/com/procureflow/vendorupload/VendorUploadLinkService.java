@@ -68,8 +68,8 @@ public class VendorUploadLinkService {
         return new VendorUploadLinkResponse(poId, saved.getStatus(), saved.getExpiresAt(), "/api/v1/vendor-upload/" + raw);
     }
 
-    public VendorUploadLinkStatus status(UUID financeId, UUID poId) {
-        requireFinance(financeId);
+    public VendorUploadLinkStatus status(UUID actorId, UUID poId) {
+        requireStatusViewer(actorId);
         if (!purchaseOrders.existsById(poId)) throw new PurchaseOrderNotFoundException(poId);
         return links.findFirstByPurchaseOrderIdAndStatusOrderByCreatedAtDesc(poId, "ACTIVE")
                 .map(link -> new VendorUploadLinkStatus(poId, active(link) ? "ACTIVE" : "EXPIRED", link.getExpiresAt()))
@@ -138,6 +138,11 @@ public class VendorUploadLinkService {
     }
     private void requireFinance(UUID id) {
         if (!employees.existsByIdAndRoleAndActiveTrue(id, EmployeeRole.FINANCE)) throw new InvoiceRuleException("An active Finance user is required");
+    }
+    private void requireStatusViewer(UUID id) {
+        if (!employees.existsByIdAndRoleInAndActiveTrue(id, List.of(EmployeeRole.FINANCE, EmployeeRole.AUDITOR, EmployeeRole.ADMIN))) {
+            throw new InvoiceRuleException("An active Finance, Auditor, or Admin user is required");
+        }
     }
     private InvoiceRuleException invalidToken() { return new InvoiceRuleException("This upload link is invalid or unavailable"); }
     private String newToken() { byte[] bytes = new byte[32]; RANDOM.nextBytes(bytes); return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes); }

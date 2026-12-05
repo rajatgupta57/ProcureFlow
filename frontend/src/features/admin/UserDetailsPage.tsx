@@ -75,8 +75,17 @@ export function UserDetailsPage() {
     },
   });
 
+  const clearOtherFeedback = (active: 'update' | 'role' | 'deactivate' | 'reactivate') => {
+    setNotice(null);
+    if (active !== 'update') updateMutation.reset();
+    if (active !== 'role') roleMutation.reset();
+    if (active !== 'deactivate') deactivateMutation.reset();
+    if (active !== 'reactivate') reactivateMutation.reset();
+  };
+
   const roleMutation = useMutation({
     mutationFn: (role: EmployeeRole) => adminService.updateUserRole(userId!, { role }),
+    onMutate: () => clearOtherFeedback('role'),
     onSuccess: (updated) => {
       setConfirmRole(false);
       setSelectedRole(updated.role);
@@ -91,6 +100,7 @@ export function UserDetailsPage() {
 
   const deactivateMutation = useMutation({
     mutationFn: () => adminService.deactivateUser(userId!),
+    onMutate: () => clearOtherFeedback('deactivate'),
     onSuccess: (updated) => {
       setConfirmDeactivate(false);
       setNotice(`Account ${updated.email} has been deactivated.`);
@@ -104,6 +114,7 @@ export function UserDetailsPage() {
 
   const reactivateMutation = useMutation({
     mutationFn: () => adminService.reactivateUser(userId!),
+    onMutate: () => clearOtherFeedback('reactivate'),
     onSuccess: (updated) => {
       setConfirmReactivate(false);
       setNotice(`Account ${updated.email} has been reactivated.`);
@@ -356,18 +367,34 @@ export function UserDetailsPage() {
       )}
 
       {confirmRole && userQuery.data && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="user-role-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !roleMutation.isPending) setConfirmRole(false);
+          }}
+        >
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">Confirm Role Change</h2>
+            <h2 id="user-role-modal-title" className="text-base font-semibold text-slate-900">
+              Confirm Role Change
+            </h2>
             <p className="mt-2 text-sm text-slate-600">
               Assign <span className="font-semibold text-slate-900">{ROLE_LABELS[selectedRole]}</span> to{' '}
               {userQuery.data.email}?
             </p>
+            {roleMutation.error && (
+              <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {roleMutation.error instanceof ApiError ? roleMutation.error.message : 'Unable to update role.'}
+              </div>
+            )}
             <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
+                disabled={roleMutation.isPending}
                 onClick={() => setConfirmRole(false)}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700"
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 disabled:opacity-60"
               >
                 Cancel
               </button>
@@ -385,18 +412,34 @@ export function UserDetailsPage() {
       )}
 
       {confirmDeactivate && userQuery.data && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="user-deactivate-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !deactivateMutation.isPending) setConfirmDeactivate(false);
+          }}
+        >
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">Deactivate Account</h2>
+            <h2 id="user-deactivate-modal-title" className="text-base font-semibold text-slate-900">
+              Deactivate Account
+            </h2>
             <p className="mt-2 text-sm text-slate-600">
               Deactivate <span className="font-medium text-slate-900">{userQuery.data.email}</span>? Their active
               tokens will immediately stop working.
             </p>
+            {deactivateMutation.error && (
+              <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {deactivateMutation.error instanceof ApiError ? deactivateMutation.error.message : 'Unable to deactivate user.'}
+              </div>
+            )}
             <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
+                disabled={deactivateMutation.isPending}
                 onClick={() => setConfirmDeactivate(false)}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700"
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 disabled:opacity-60"
               >
                 Cancel
               </button>
@@ -414,18 +457,34 @@ export function UserDetailsPage() {
       )}
 
       {confirmReactivate && userQuery.data && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="user-reactivate-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !reactivateMutation.isPending) setConfirmReactivate(false);
+          }}
+        >
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">Reactivate Account</h2>
+            <h2 id="user-reactivate-modal-title" className="text-base font-semibold text-slate-900">
+              Reactivate Account
+            </h2>
             <p className="mt-2 text-sm text-slate-600">
               Reactivate <span className="font-medium text-slate-900">{userQuery.data.email}</span>? They will be able
               to sign in again with their existing credentials.
             </p>
+            {reactivateMutation.error && (
+              <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {reactivateMutation.error instanceof ApiError ? reactivateMutation.error.message : 'Unable to reactivate user.'}
+              </div>
+            )}
             <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
+                disabled={reactivateMutation.isPending}
                 onClick={() => setConfirmReactivate(false)}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700"
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 disabled:opacity-60"
               >
                 Cancel
               </button>

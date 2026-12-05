@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { DashboardErrorState, DashboardLoadingState, EmptyState } from '../../components/common/StatePanels';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useAuth } from '../../hooks/useAuth';
-import { formatCurrencyInr, formatDate } from '../../lib/format';
+import { formatCurrencyInr, formatDate, localTodayIso } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
 import { financeService } from '../../services/financeService';
 import type { InvoiceStatus } from '../../types/dashboard';
@@ -16,14 +16,19 @@ import type { InvoiceStatus } from '../../types/dashboard';
 const INVOICE_STATUSES: Array<InvoiceStatus | ''> = ['', 'RECEIVED', 'UNDER_REVIEW', 'VERIFIED', 'REJECTED'];
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
-const uploadInvoiceSchema = z.object({
-  invoiceNumber: z.string().trim().min(1, 'Invoice number is required').max(100, 'Max 100 characters'),
-  purchaseOrderId: z.string().trim().uuid('Select a valid Purchase Order'),
-  invoiceDate: z.string().min(1, 'Invoice date is required'),
-  dueDate: z.string().optional(),
-  invoiceAmount: z.coerce.number().min(0.01, 'Amount must be at least 0.01'),
-  taxAmount: z.coerce.number().min(0, 'Tax cannot be negative').optional(),
-});
+const uploadInvoiceSchema = z
+  .object({
+    invoiceNumber: z.string().trim().min(1, 'Invoice number is required').max(100, 'Max 100 characters'),
+    purchaseOrderId: z.string().trim().uuid('Select a valid Purchase Order'),
+    invoiceDate: z.string().min(1, 'Invoice date is required'),
+    dueDate: z.string().optional(),
+    invoiceAmount: z.coerce.number().min(0.01, 'Amount must be at least 0.01'),
+    taxAmount: z.coerce.number().min(0, 'Tax cannot be negative').optional(),
+  })
+  .refine((data) => !data.dueDate || data.dueDate >= data.invoiceDate, {
+    message: 'Due date cannot be before invoice date',
+    path: ['dueDate'],
+  });
 
 type UploadInvoiceValues = z.infer<typeof uploadInvoiceSchema>;
 
@@ -76,7 +81,7 @@ export function InvoicesListPage() {
     defaultValues: {
       invoiceNumber: '',
       purchaseOrderId: '',
-      invoiceDate: new Date().toISOString().slice(0, 10),
+      invoiceDate: localTodayIso(),
       dueDate: '',
       invoiceAmount: 0,
       taxAmount: undefined,
@@ -271,7 +276,8 @@ export function InvoicesListPage() {
                 type="number"
                 step="0.01"
                 {...register('taxAmount', {
-                  setValueAs: (value: string) => (value === '' ? undefined : Number(value)),
+                  setValueAs: (value: unknown) =>
+                    value === '' || value === undefined || value === null ? undefined : Number(value),
                 })}
                 className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
               />
@@ -286,7 +292,10 @@ export function InvoicesListPage() {
                 id="inv-pdf"
                 type="file"
                 accept="application/pdf,.pdf"
-                onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  setPdfFile(e.target.files?.[0] ?? null);
+                  setFileError(null);
+                }}
                 className="mt-1 block w-full text-xs text-slate-600"
               />
               {fileError && <p className="mt-1 text-xs text-red-600">{fileError}</p>}

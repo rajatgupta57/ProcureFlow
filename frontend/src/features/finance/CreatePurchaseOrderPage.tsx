@@ -6,12 +6,10 @@ import { useFieldArray, useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { EmptyState } from '../../components/common/StatePanels';
-import { formatCurrencyInr } from '../../lib/format';
+import { formatCurrencyInr, localTodayIso } from '../../lib/format';
 import { ApiError } from '../../services/apiClient';
 import { financeService } from '../../services/financeService';
 import type { PurchaseRequestResponse } from '../../types/purchaseRequest';
-
-const todayIso = () => new Date().toISOString().slice(0, 10);
 
 const poItemSchema = z.object({
   purchaseRequestItemId: z.string().trim().uuid('Valid request item UUID is required'),
@@ -64,7 +62,7 @@ export function CreatePurchaseOrderPage() {
     defaultValues: {
       purchaseRequestId: '',
       vendorId: '',
-      orderDate: todayIso(),
+      orderDate: localTodayIso(),
       replacesPurchaseOrderId: '',
       items: [],
     },
@@ -434,7 +432,7 @@ export function CreatePurchaseOrderPage() {
             </Link>
             <button
               type="submit"
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || Boolean(activeExistingPo)}
               className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
             >
               {mutation.isPending ? 'Creating...' : 'Create Purchase Order'}

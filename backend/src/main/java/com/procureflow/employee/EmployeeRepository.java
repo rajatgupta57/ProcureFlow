@@ -14,6 +14,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID>, JpaSp
     boolean existsByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCaseAndIdNot(String email, UUID id);
     boolean existsByIdAndRoleAndActiveTrue(UUID id, EmployeeRole role);
+    boolean existsByIdAndRoleInAndActiveTrue(UUID id, java.util.Collection<EmployeeRole> roles);
     boolean existsByManagerIdAndActiveTrue(UUID managerId);
     List<Employee> findAllByOrderByFullNameAsc();
 

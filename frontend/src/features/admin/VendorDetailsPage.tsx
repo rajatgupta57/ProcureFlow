@@ -33,6 +33,10 @@ export function VendorDetailsPage() {
 
   const deactivateMutation = useMutation({
     mutationFn: () => adminService.deactivateVendor(vendorId!),
+    onMutate: () => {
+      setNotice(null);
+      reactivateMutation.reset();
+    },
     onSuccess: (updated) => {
       setConfirmDeactivate(false);
       setNotice(`Vendor ${updated.companyName} deactivated.`);
@@ -46,6 +50,10 @@ export function VendorDetailsPage() {
 
   const reactivateMutation = useMutation({
     mutationFn: () => adminService.reactivateVendor(vendorId!),
+    onMutate: () => {
+      setNotice(null);
+      deactivateMutation.reset();
+    },
     onSuccess: (updated) => {
       setConfirmReactivate(false);
       setNotice(`Vendor ${updated.companyName} reactivated.`);
@@ -188,18 +196,34 @@ export function VendorDetailsPage() {
       )}
 
       {confirmDeactivate && vendorQuery.data && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="vendor-deactivate-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !deactivateMutation.isPending) setConfirmDeactivate(false);
+          }}
+        >
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">Deactivate Vendor</h2>
+            <h2 id="vendor-deactivate-modal-title" className="text-base font-semibold text-slate-900">
+              Deactivate Vendor
+            </h2>
             <p className="mt-2 text-sm text-slate-600">
               Deactivate <span className="font-medium text-slate-900">{vendorQuery.data.companyName}</span>? New
               purchase requests and POs will no longer accept this vendor.
             </p>
+            {deactivateMutation.error && (
+              <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {deactivateMutation.error instanceof ApiError ? deactivateMutation.error.message : 'Unable to deactivate vendor.'}
+              </div>
+            )}
             <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
+                disabled={deactivateMutation.isPending}
                 onClick={() => setConfirmDeactivate(false)}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700"
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 disabled:opacity-60"
               >
                 Cancel
               </button>
@@ -217,18 +241,34 @@ export function VendorDetailsPage() {
       )}
 
       {confirmReactivate && vendorQuery.data && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="vendor-reactivate-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !reactivateMutation.isPending) setConfirmReactivate(false);
+          }}
+        >
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-base font-semibold text-slate-900">Reactivate Vendor</h2>
+            <h2 id="vendor-reactivate-modal-title" className="text-base font-semibold text-slate-900">
+              Reactivate Vendor
+            </h2>
             <p className="mt-2 text-sm text-slate-600">
               Reactivate <span className="font-medium text-slate-900">{vendorQuery.data.companyName}</span>? They will
               become selectable again for new purchase requests and purchase orders.
             </p>
+            {reactivateMutation.error && (
+              <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {reactivateMutation.error instanceof ApiError ? reactivateMutation.error.message : 'Unable to reactivate vendor.'}
+              </div>
+            )}
             <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
+                disabled={reactivateMutation.isPending}
                 onClick={() => setConfirmReactivate(false)}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700"
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 disabled:opacity-60"
               >
                 Cancel
               </button>

@@ -50,7 +50,7 @@ Browser (HTTPS / TLS)
 | `DB_PASSWORD` | `<strong-db-password>` | Never reuse old local dev passwords. |
 | `JWT_SECRET` | `<48-byte-random-base64>` | Generate via `openssl rand -base64 48` (>= 32 bytes required). |
 | `JWT_ACCESS_TOKEN_TTL_SECONDS` | `900` | 15 minutes default. |
-| `CORS_ALLOWED_ORIGIN` | `https://<your-frontend-domain>` | Exact HTTPS origin of the deployed frontend (no trailing slash). |
+| `CORS_ALLOWED_ORIGIN` | `https://<your-frontend-domain>` | Exact HTTPS origin(s) of the deployed frontend (supports comma-separated origins, no trailing slash). |
 | `INVOICE_STORAGE_DIR` | `/var/lib/procureflow/uploads` | Must match the attached persistent volume mount path. |
 | `GEMINI_API_KEY` | `<google-ai-studio-key>` | Required for live PDF extraction; app starts without it. |
 | `GEMINI_TIMEOUT_MS` | `15000` | HTTP timeout for Gemini calls. |
@@ -58,14 +58,15 @@ Browser (HTTPS / TLS)
 
 > **Port Binding:** `application-prod.yaml` uses `server.port: ${PORT:${SERVER_PORT:8080}}`, so Railway/Render `$PORT` injection works automatically.
 
-### Frontend Build Variable
-- `VITE_API_BASE_URL=https://<your-backend-domain>` (passed as Docker build argument; contains **no secrets**).
+### Frontend Build & Runtime Variables
+- `VITE_API_BASE_URL=https://<your-backend-domain>` (passed as Docker build argument; contains **no secrets**; set to `""` only when using same-origin reverse proxying).
+- `BACKEND_UPSTREAM` (optional runtime env var): leave unset for standalone cloud frontend deployment; `docker-compose.yml` sets `http://backend:8080` so Nginx proxies `/api/` inside the Compose network.
 
 ---
 
 ## 4. Database Migrations & Initial Admin Setup
 
-- **Flyway Behavior:** On backend startup, Flyway automatically validates and applies `V1`–`V15` against an empty PostgreSQL database, then Hibernate runs `ddl-auto=validate`.
+- **Flyway Behavior:** On backend startup, Flyway automatically validates and applies `V1`–`V16` against an empty PostgreSQL database, then Hibernate runs `ddl-auto=validate`.
 - **Initial Admin Bootstrap:** ProcureFlow intentionally does not seed hardcoded admin credentials in migrations. After the first startup, insert one initial `ADMIN` user into `users` using a freshly generated BCrypt hash, then log in via the UI to provision demo `EMPLOYEE`, `MANAGER`, `FINANCE`, and `AUDITOR` accounts.
 
 ---
@@ -84,7 +85,7 @@ Browser (HTTPS / TLS)
 Verify in order after deploying:
 1. Frontend loads at `https://<frontend-domain>` and `/health` returns `200 ok`.
 2. Backend `/actuator/health` returns `200` with `{"status":"UP"}` (no `components`/`details`).
-3. Database connection & Flyway `V1`–`V15` succeeded in backend logs without errors.
+3. Database connection & Flyway `V1`–`V16` succeeded in backend logs without errors.
 4. Admin can log in and provision `EMPLOYEE`, `MANAGER`, `FINANCE`, and `AUDITOR` users.
 5. Employee creates and edits a `PENDING_APPROVAL` purchase request.
 6. Assigned Manager approves the request (and cannot self-approve).

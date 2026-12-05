@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../routes/AppRoutes';
@@ -828,5 +828,37 @@ describe('Finance Portal', () => {
     await user.click(screen.getByRole('button', { name: /^retry$/i }));
     await waitFor(() => expect(linkSpy).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('NONE')).toBeInTheDocument();
+  });
+
+  it('displays modal error inside PO status dialog and closes on Escape', async () => {
+    const user = userEvent.setup();
+    const sentPo = samplePo({ status: 'CREATED' });
+    vi.spyOn(financeService, 'getPurchaseOrder').mockResolvedValue(sentPo);
+    vi.spyOn(financeService, 'getUploadLinkStatus').mockResolvedValue({
+      purchaseOrderId: sentPo.id,
+      status: 'NONE',
+      expiresAt: null,
+    });
+    vi.spyOn(financeService, 'updatePurchaseOrderStatus').mockRejectedValueOnce(
+      new ApiError(400, 'Bad Request', 'Cannot send PO without vendor contact'),
+    );
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/finance/purchase-orders/${sentPo.id}`],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText(sentPo.poNumber)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /mark sent/i }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^confirm$/i }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Cannot send PO without vendor contact',
+    );
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });

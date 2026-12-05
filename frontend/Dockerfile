@@ -16,6 +16,12 @@ RUN npm run build
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY docker/15-api-proxy.sh /docker-entrypoint.d/15-api-proxy.sh
+USER root
+RUN chmod +x /docker-entrypoint.d/15-api-proxy.sh \
+    && touch /etc/nginx/conf.d/api-proxy.inc \
+    && chown 101:0 /etc/nginx/conf.d/api-proxy.inc
+USER 101
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 EXPOSE 8080

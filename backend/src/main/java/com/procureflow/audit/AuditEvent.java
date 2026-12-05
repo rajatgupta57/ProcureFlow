@@ -7,7 +7,10 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.hibernate.annotations.Immutable;
+
 @Entity
+@Immutable
 @Table(name = "audit_events")
 public class AuditEvent {
     @Id @Column(nullable = false, updatable = false) private UUID id;
