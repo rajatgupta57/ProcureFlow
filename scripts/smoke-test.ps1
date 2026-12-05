@@ -49,7 +49,7 @@ try {
     Invoke-WebRequest -Uri "$base/api/v1/vendors" -Method Get -UseBasicParsing | Out-Null
     throw "Expected 401 Unauthorized for unauthenticated /api/v1/vendors"
 } catch {
-    $status = $_.Exception.Response.StatusCode.value__
+    $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
     if ($status -ne 401) {
         throw "Expected 401 Unauthorized, got HTTP $status"
     }

@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Lock, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
@@ -20,7 +20,17 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 export function LoginPage() {
   const { isAuthenticated, user, login, sessionMessage, clearSessionMessage } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const fromLocation = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
+  const fromPath =
+    fromLocation?.pathname &&
+    fromLocation.pathname.startsWith('/') &&
+    fromLocation.pathname !== '/login' &&
+    fromLocation.pathname !== '/unauthorized'
+      ? `${fromLocation.pathname}${fromLocation.search ?? ''}`
+      : null;
 
   const {
     register,
@@ -40,7 +50,7 @@ export function LoginPage() {
     clearSessionMessage();
     try {
       const authenticatedUser = await login(values);
-      navigate(ROLE_DASHBOARD_PATHS[authenticatedUser.role], { replace: true });
+      navigate(fromPath ?? ROLE_DASHBOARD_PATHS[authenticatedUser.role], { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setSubmitError(err.message);

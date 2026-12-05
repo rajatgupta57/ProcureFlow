@@ -34,7 +34,7 @@ The application solves a realistic B2B procurement problem while maintaining a c
                v                              v
 +-------------------------------+  +--------------------------+
 |      PostgreSQL Database      |  |    Google Gemini API     |
-|   (15 Tables, Flyway V1-V15,  |  |   (Invoice OCR / Data    |
+|   (15 Tables, Flyway V1-V16,  |  |   (Invoice OCR / Data    |
 |    Locks, Triggers, Indexes)  |  |        Extraction)       |
 +-------------------------------+  +--------------------------+
 ```

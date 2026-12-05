@@ -27,7 +27,7 @@ Browser (HTTPS / TLS)
   ├──► Frontend Service (Nginx on port 8080, SPA + /health)
   │      └── VITE_API_BASE_URL=https://<backend-domain>
   └──► Backend Service (Spring Boot Java 25 on $PORT, prod profile)
-         ├──► Managed PostgreSQL (Internal network or JDBC ?sslmode=require, Flyway V1..V15)
+         ├──► Managed PostgreSQL (Internal network or JDBC ?sslmode=require, Flyway V1..V16)
          ├──► Persistent Volume (/var/lib/procureflow/uploads, single-instance)
          └──► Google Gemini API (HTTPS, GEMINI_API_KEY)
 ```
@@ -56,7 +56,7 @@ Browser (HTTPS / TLS)
 | `GEMINI_TIMEOUT_MS` | `15000` | HTTP timeout for Gemini calls. |
 | `GEMINI_MAX_ATTEMPTS` | `2` | Retry count (1..3). |
 
-> **Port & Proxy Binding:** `application-prod.yaml` uses `server.port: ${PORT:${SERVER_PORT:8080}}` and `forward-headers-strategy: framework`, so Railway/Render `$PORT` injection and client-IP forwarding work automatically.
+> **Port & Proxy Binding:** `application-prod.yaml` uses `server.port: ${PORT:${SERVER_PORT:8080}}` and `forward-headers-strategy: native`, so Railway/Render `$PORT` injection and private-proxy client-IP forwarding work safely.
 
 ### Frontend Build & Runtime Variables
 - `VITE_API_BASE_URL=https://<your-backend-domain>` (passed as Docker build argument; contains **no secrets**; set to `""` only when using same-origin reverse proxying).

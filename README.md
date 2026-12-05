@@ -15,7 +15,7 @@
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?style=flat-square)
-![Flyway](https://img.shields.io/badge/Flyway-V1--V15-CC0200?style=flat-square)
+![Flyway](https://img.shields.io/badge/Flyway-V1--V16-CC0200?style=flat-square)
 
 ProcureFlow is an AI-assisted Procurement, Invoice Matching, and Payment Tracking Platform for small and medium-sized businesses. It provides end-to-end procurement governance from purchase requisition and manager approval through purchase order issuance, tokenized vendor invoice submission, deterministic 2-way PO matching backed by Google Gemini extraction, discrepancy resolution, payment tracking, and an immutable audit trail.
 
@@ -54,7 +54,7 @@ ProcureFlow is an AI-assisted Procurement, Invoice Matching, and Payment Trackin
 - **Brand Identity & Light/Dark Theme System:** Original ProcureFlow SVG brand assets (`frontend/public/branding/`) and a persistent, accessible light/dark theme (`localStorage` + `prefers-color-scheme` + no-flash startup script) across all 7 role portals and the public vendor upload portal.
 
 ### Technology Stack
-- **Backend:** Java 25, Spring Boot 4.2.0 (Web MVC, Data JPA / Hibernate, Spring Security, Validation, Actuator), PostgreSQL, Flyway (V1–V15), Maven Wrapper.
+- **Backend:** Java 25, Spring Boot 4.2.0 (Web MVC, Data JPA / Hibernate, Spring Security, Validation, Actuator), PostgreSQL, Flyway (V1–V16), Maven Wrapper.
 - **Frontend:** React 19, TypeScript 5.8, Vite 7, Tailwind CSS v4, TanStack React Query, React Hook Form, Zod, Axios.
 - **AI Extraction:** Google GenAI SDK (`google-genai` / `gemini-2.5-flash`).
 - **Testing:** JUnit 5, Mockito, Spring MockMvc, Vitest, React Testing Library.
@@ -65,7 +65,7 @@ ProcureFlow is an AI-assisted Procurement, Invoice Matching, and Payment Trackin
 
 - **Backend Modular Monolith:** Layered `Controller → Service → Repository → PostgreSQL` architecture organized by domain package (`auth`, `employee`, `vendor`, `purchaserequest`, `managerapproval`, `purchaseorder`, `vendorupload`, `invoice`, `invoice.processing`, `payment`, `settings`, `audit`, `dashboard`). API endpoints consume and return DTOs rather than JPA entities.
 - **Frontend Portal Structure:** Role-guarded React Router routes under `frontend/src/features/` (`auth`, `employee`, `manager`, `finance`, `auditor`, `admin`, `vendor`, `dashboards`) backed by typed Axios clients in `frontend/src/services/`.
-- **Database Schema:** Managed exclusively by Flyway migrations `V1` through `V15` with Hibernate `ddl-auto=validate`. Financial integrity is reinforced with pessimistic row locks (`PESSIMISTIC_WRITE`), partial unique indexes (`uq_po_active_per_request`, `uq_po_active_replacement`), and an append-only PostgreSQL trigger on `audit_events`.
+- **Database Schema:** Managed exclusively by Flyway migrations `V1` through `V16` with Hibernate `ddl-auto=validate`. Financial integrity is reinforced with pessimistic row locks (`PESSIMISTIC_WRITE`), partial unique indexes (`uq_po_active_per_request`, `uq_po_active_replacement`), and an append-only PostgreSQL trigger on `audit_events`.
 - **AI & Matching Boundary:** `InvoiceProcessingService` releases DB locks before invoking `GeminiInvoiceExtractor`, then acquires `PurchaseOrder` and `InvoiceExtraction` locks in `InvoiceProcessingStateService` to run deterministic 2-way comparison. AI assists extraction only and never approves invoices or initiates payments.
 
 ---
@@ -112,7 +112,7 @@ cp .env.example .env
 # Linux / macOS
 ./backend/mvnw -f backend/pom.xml spring-boot:run
 ```
-Flyway automatically applies migrations `V1`–`V15` on startup. The API listens on `http://localhost:8080`.
+Flyway automatically applies migrations `V1`–`V16` on startup. The API listens on `http://localhost:8080`.
 
 ### 4. Start the Frontend
 ```bash
@@ -200,7 +200,7 @@ npm --prefix frontend run build
 
 ### GitHub Actions CI
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes and pull requests to `master` with `contents: read` permissions:
-1. **`backend` job:** Provisions a fresh `postgres:17-alpine` service container and runs `./backend/mvnw -f backend/pom.xml -B test`, verifying clean-database Flyway `V1`–`V15` migrations and all integration tests.
+1. **`backend` job:** Provisions a fresh `postgres:17-alpine` service container and runs `./backend/mvnw -f backend/pom.xml -B test`, verifying clean-database Flyway `V1`–`V16` migrations and all integration tests.
 2. **`frontend` job:** Installs via `npm ci` on Node 22 and runs `typecheck`, `lint`, `test`, and `build`.
 3. **`docker` job:** Validates `docker compose config --quiet` and builds both the backend and frontend production Docker images.
 
@@ -245,7 +245,7 @@ ProcureFlow/
 │       └── main/resources/
 │           ├── application.yaml
 │           ├── application-prod.yaml
-│           └── db/migration/     # Flyway V1..V15 SQL migrations
+│           └── db/migration/     # Flyway V1..V16 SQL migrations
 ├── frontend/
 │   ├── Dockerfile                # Multi-stage Node 22 build & nginx-unprivileged runtime
 │   ├── .dockerignore
@@ -266,7 +266,7 @@ ProcureFlow/
 
 ## Database Design Overview
 
-- **15 PostgreSQL Tables** managed across **15 Flyway Migrations (`V1`–`V15`)** with `spring.jpa.hibernate.ddl-auto=validate`.
+- **15 PostgreSQL Tables** managed across **16 Flyway Migrations (`V1`–`V16`)** with `spring.jpa.hibernate.ddl-auto=validate`.
 - **Append-Only Audit Trail:** PostgreSQL `BEFORE UPDATE OR DELETE` trigger (`reject_audit_event_mutation()`) enforces immutability on `audit_events`.
 - See [docs/database-design.md](docs/database-design.md) for full schema details.
 
@@ -276,7 +276,7 @@ ProcureFlow/
 
 - [System Architecture](docs/architecture.md)
 - [Software Requirements & Status Matrix](docs/requirements.md)
-- [Database Design (V1–V15)](docs/database-design.md)
+- [Database Design (V1–V16)](docs/database-design.md)
 - [Cloud Deployment Guide](docs/deployment-guide.md)
 - [Git History Security Audit & Cleanup Plan](docs/git-history-cleanup.md)
 - [Step-by-Step Demo & Troubleshooting Guide](docs/demo-guide.md)
