@@ -56,7 +56,7 @@ Browser (HTTPS / TLS)
 | `GEMINI_TIMEOUT_MS` | `15000` | HTTP timeout for Gemini calls. |
 | `GEMINI_MAX_ATTEMPTS` | `2` | Retry count (1..3). |
 
-> **Port Binding:** `application-prod.yaml` uses `server.port: ${PORT:${SERVER_PORT:8080}}`, so Railway/Render `$PORT` injection works automatically.
+> **Port & Proxy Binding:** `application-prod.yaml` uses `server.port: ${PORT:${SERVER_PORT:8080}}` and `forward-headers-strategy: framework`, so Railway/Render `$PORT` injection and client-IP forwarding work automatically.
 
 ### Frontend Build & Runtime Variables
 - `VITE_API_BASE_URL=https://<your-backend-domain>` (passed as Docker build argument; contains **no secrets**; set to `""` only when using same-origin reverse proxying).
@@ -82,7 +82,7 @@ Browser (HTTPS / TLS)
 
 ## 6. Deployment Smoke-Test Checklist
 
-Verify in order after deploying:
+Run [scripts/smoke-test.ps1](../scripts/smoke-test.ps1) against your deployed or local stack for automated health, 401-guard, and optional Admin login checks, then verify the full workflow in order:
 1. Frontend loads at `https://<frontend-domain>` and `/health` returns `200 ok`.
 2. Backend `/actuator/health` returns `200` with `{"status":"UP"}` (no `components`/`details`).
 3. Database connection & Flyway `V1`–`V16` succeeded in backend logs without errors.

@@ -6,7 +6,7 @@ This guide walks through a safe, reproducible end-to-end demonstration of Procur
 
 ## 1. Live vs. Mocked / Pre-Seeded Capabilities
 
-- **Live in Local / Docker Stack:** Authentication (JWT + BCrypt), all 5 RBAC portals, PostgreSQL persistence (Flyway `V1`–`V15`), PO creation/replacement, tokenized vendor upload links, PDF upload validation & storage, deterministic 2-way PO matching, discrepancy resolution, payment recording, immutable audit trail, and light/dark theme switching.
+- **Live in Local / Docker Stack:** Authentication (JWT + BCrypt), all 5 RBAC portals, PostgreSQL persistence (Flyway `V1`–`V16`), PO creation/replacement, tokenized vendor upload links, PDF upload validation & storage, deterministic 2-way PO matching, discrepancy resolution, payment recording, immutable audit trail, and light/dark theme switching.
 - **Requires `GEMINI_API_KEY` (or Mocked in Tests):** Live PDF field extraction via `GeminiInvoiceExtractor` calls Google's `gemini-2.5-flash` model when `GEMINI_API_KEY` is configured. Without a key, the app starts normally and extraction fails gracefully with retry available; automated tests use deterministic `@MockitoBean` mocks.
 - **Prerequisites:**
   - PostgreSQL running with database `procureflow` (or `docker compose up -d --build`).
@@ -39,7 +39,7 @@ This guide walks through a safe, reproducible end-to-end demonstration of Procur
 | :--- | :--- |
 | Backend fails on startup: `JWT_SECRET must contain at least 32 bytes` | Set `JWT_SECRET` in `.env` or shell (`openssl rand -base64 48`). |
 | Backend fails connecting to PostgreSQL | Verify PostgreSQL is running, `DB_URL` matches host/port, and `DB_USERNAME`/`DB_PASSWORD` are set. |
-| Flyway checksum / schema error | Run against a clean `procureflow` database; never edit `V1`–`V15`. |
+| Flyway checksum / schema error | Run against a clean `procureflow` database; never edit `V1`–`V16`. |
 | `401 Unauthorized` on API calls | Token expired (default 900s) or user account was deactivated (`active = false`). Re-login. |
 | Extraction fails with `Gemini API key is not configured` | Set `GEMINI_API_KEY` in `.env` and restart backend, or run automated tests which mock `GeminiInvoiceExtractor`. |
 | Vendor upload link shows `Upload Link Unavailable` | Token expired (>30 days), revoked/regenerated, or PO is `CREATED`, `COMPLETED`, or `CANCELLED`. |
