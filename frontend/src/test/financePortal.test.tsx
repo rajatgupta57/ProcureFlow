@@ -639,17 +639,23 @@ describe('Finance Portal', () => {
         status: 'ACTIVE',
         expiresAt: '2026-12-31T00:00:00Z',
       });
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextSpy },
+    });
+
     const genSpy = vi.spyOn(financeService, 'generateUploadLink').mockResolvedValue({
       purchaseOrderId: sentPo.id,
       status: 'ACTIVE',
       expiresAt: '2026-12-31T00:00:00Z',
-      uploadUrl: 'http://localhost:5173/vendor-upload/tok-1',
+      uploadUrl: '/api/v1/vendor-upload/tok-1',
     });
     const regenSpy = vi.spyOn(financeService, 'regenerateUploadLink').mockResolvedValue({
       purchaseOrderId: sentPo.id,
       status: 'ACTIVE',
       expiresAt: '2026-12-31T00:00:00Z',
-      uploadUrl: 'http://localhost:5173/vendor-upload/tok-2',
+      uploadUrl: '/api/v1/vendor-upload/tok-2',
     });
     const revokeSpy = vi.spyOn(financeService, 'revokeUploadLink').mockResolvedValue({
       purchaseOrderId: sentPo.id,
@@ -666,15 +672,72 @@ describe('Finance Portal', () => {
 
     await user.click(screen.getByRole('button', { name: /^generate upload link$/i }));
     await waitFor(() => expect(genSpy).toHaveBeenCalledWith(sentPo.id));
-    expect(await screen.findByText('http://localhost:5173/vendor-upload/tok-1')).toBeInTheDocument();
+    const expectedFirstUrl = `${window.location.origin}/vendor-upload/tok-1`;
+    expect(await screen.findByText(expectedFirstUrl)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /copy link/i }));
+    await waitFor(() => expect(writeTextSpy).toHaveBeenCalledWith(expectedFirstUrl));
+    expect(await screen.findByText('Link copied to clipboard.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /regenerate/i }));
     await waitFor(() => expect(regenSpy).toHaveBeenCalledWith(sentPo.id));
-    expect(await screen.findByText('http://localhost:5173/vendor-upload/tok-2')).toBeInTheDocument();
+    expect(await screen.findByText(`${window.location.origin}/vendor-upload/tok-2`)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /revoke/i }));
     await waitFor(() => expect(revokeSpy).toHaveBeenCalledWith(sentPo.id));
     expect(await screen.findByText(/vendor upload link revoked/i)).toBeInTheDocument();
+  });
+
+  it('handles clipboard errors and malformed vendor upload URLs gracefully', async () => {
+    const user = userEvent.setup();
+    const sentPo = samplePo({ status: 'SENT' });
+    vi.spyOn(financeService, 'getPurchaseOrder').mockResolvedValue(sentPo);
+    vi.spyOn(financeService, 'getUploadLinkStatus')
+      .mockRejectedValueOnce(new ApiError(404, 'Not Found', 'No upload link'))
+      .mockResolvedValue({
+        purchaseOrderId: sentPo.id,
+        status: 'ACTIVE',
+        expiresAt: '2026-12-31T00:00:00Z',
+      });
+
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('Clipboard blocked')) },
+    });
+
+    const genSpy = vi.spyOn(financeService, 'generateUploadLink').mockResolvedValueOnce({
+      purchaseOrderId: sentPo.id,
+      status: 'ACTIVE',
+      expiresAt: '2026-12-31T00:00:00Z',
+      uploadUrl: '/api/v1/vendor-upload/tok-copy-fail',
+    });
+    const regenSpy = vi.spyOn(financeService, 'regenerateUploadLink').mockResolvedValueOnce({
+      purchaseOrderId: sentPo.id,
+      status: 'ACTIVE',
+      expiresAt: '2026-12-31T00:00:00Z',
+      uploadUrl: 'https://example.com/unexpected/path',
+    });
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/finance/purchase-orders/${sentPo.id}`],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(await screen.findByText('PO-2026-000001')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^generate upload link$/i }));
+    await waitFor(() => expect(genSpy).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(`${window.location.origin}/vendor-upload/tok-copy-fail`)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /copy link/i }));
+    expect(await screen.findByText('Failed to copy link. Please copy the link manually.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /regenerate/i }));
+    await waitFor(() => expect(regenSpy).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText('Vendor upload link could not be formatted for sharing. Please regenerate the link.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /copy link/i })).not.toBeInTheDocument();
   });
 
   it('displays replacement PO controls only for cancelled POs and submits replacesPurchaseOrderId', async () => {

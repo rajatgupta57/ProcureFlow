@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft, CheckCircle2, Link2, RefreshCw, ShieldOff } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check, CheckCircle2, Copy, Link2, RefreshCw, ShieldOff } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { DashboardErrorState, DashboardLoadingState } from '../../components/common/StatePanels';
@@ -18,6 +18,16 @@ const NEXT_PO_STATUSES: Record<PurchaseOrderStatus, PurchaseOrderStatus[]> = {
   CANCELLED: [],
 };
 
+function toShareableVendorUploadUrl(rawUrl: string | null | undefined): string | null {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return null;
+
+  const match = /(?:^|\/)(?:api\/v1\/)?vendor-upload\/([A-Za-z0-9_-]+)\/?$/.exec(trimmed);
+  if (!match) return null;
+
+  return `${window.location.origin}/vendor-upload/${match[1]}`;
+}
+
 export function PurchaseOrderDetailsPage() {
   const { poId } = useParams<{ poId: string }>();
   const location = useLocation();
@@ -29,6 +39,8 @@ export function PurchaseOrderDetailsPage() {
   const initialMsg = (location.state as { createdMessage?: string } | null)?.createdMessage ?? null;
   const [notice, setNotice] = useState<string | null>(initialMsg);
   const [generatedUrl, setGeneratedUrl] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [pendingStatus, setPendingStatus] = useState<PurchaseOrderStatus | null>(null);
 
   const poQuery = useQuery({
@@ -66,11 +78,20 @@ export function PurchaseOrderDetailsPage() {
       regenerate ? financeService.regenerateUploadLink(poId!) : financeService.generateUploadLink(poId!),
     onMutate: () => {
       setNotice(null);
+      setLinkError(null);
+      setCopyFeedback(null);
       statusMutation.reset();
       revokeLinkMutation.reset();
     },
     onSuccess: (res) => {
-      setGeneratedUrl(res.uploadUrl);
+      const shareableUrl = toShareableVendorUploadUrl(res.uploadUrl);
+      if (!shareableUrl) {
+        setGeneratedUrl(null);
+        setLinkError('Vendor upload link could not be formatted for sharing. Please regenerate the link.');
+        queryClient.invalidateQueries({ queryKey: ['finance', 'vendor-upload-link', poId] });
+        return;
+      }
+      setGeneratedUrl(shareableUrl);
       setNotice('Vendor upload link generated. Copy and share it securely with the vendor.');
       queryClient.invalidateQueries({ queryKey: ['finance', 'vendor-upload-link', poId] });
     },
@@ -80,15 +101,33 @@ export function PurchaseOrderDetailsPage() {
     mutationFn: () => financeService.revokeUploadLink(poId!),
     onMutate: () => {
       setNotice(null);
+      setLinkError(null);
+      setCopyFeedback(null);
       statusMutation.reset();
       generateLinkMutation.reset();
     },
     onSuccess: () => {
       setGeneratedUrl(null);
+      setLinkError(null);
+      setCopyFeedback(null);
       setNotice('Vendor upload link revoked.');
       queryClient.invalidateQueries({ queryKey: ['finance', 'vendor-upload-link', poId] });
     },
   });
+
+  const handleCopyLink = async () => {
+    if (!generatedUrl) return;
+    if (!navigator.clipboard?.writeText) {
+      setCopyFeedback({ type: 'error', message: 'Clipboard access is unavailable. Please copy the link manually.' });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(generatedUrl);
+      setCopyFeedback({ type: 'success', message: 'Link copied to clipboard.' });
+    } catch {
+      setCopyFeedback({ type: 'error', message: 'Failed to copy link. Please copy the link manually.' });
+    }
+  };
 
   const actionError = statusMutation.error ?? generateLinkMutation.error ?? revokeLinkMutation.error;
 
@@ -342,9 +381,40 @@ export function PurchaseOrderDetailsPage() {
                   )}
               </div>
 
+              {linkError && (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{linkError}</span>
+                </div>
+              )}
               {generatedUrl && (
-                <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs break-all text-slate-800">
-                  {generatedUrl}
+                <div className="mt-4 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="font-mono text-xs break-all text-slate-800">{generatedUrl}</div>
+                    <button
+                      type="button"
+                      onClick={handleCopyLink}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      {copyFeedback?.type === 'success' ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copyFeedback?.type === 'success' ? 'Copied' : 'Copy Link'}
+                    </button>
+                  </div>
+                  {copyFeedback && (
+                    <p
+                      role={copyFeedback.type === 'error' ? 'alert' : 'status'}
+                      className={`text-xs ${copyFeedback.type === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}
+                    >
+                      {copyFeedback.message}
+                    </p>
+                  )}
                 </div>
               )}
             </section>
