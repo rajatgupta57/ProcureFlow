@@ -192,4 +192,28 @@ describe('Authentication', () => {
     expect(await screen.findByText('Server is ready.')).toBeInTheDocument();
     expect(healthSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('redirects to login on sign out from unauthorized page and hides stale auth controls when logged out', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ['/unauthorized'],
+      token: createTestJwt('EMPLOYEE'),
+    });
+
+    expect(await screen.findByRole('heading', { name: /access restricted/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /go to my dashboard/i })).toHaveAttribute('href', '/dashboard/employee');
+
+    await user.click(screen.getByRole('button', { name: /sign out/i }));
+
+    expect(await screen.findByRole('button', { name: /sign in/i })).toBeInTheDocument();
+    expect(sessionStorage.getItem('procureflow.accessToken')).toBeNull();
+  });
+
+  it('renders unauthenticated-safe link without sign out button on unauthorized page when logged out', async () => {
+    renderWithProviders(<AppRoutes />, { initialEntries: ['/unauthorized'] });
+
+    expect(await screen.findByRole('heading', { name: /access restricted/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /go to sign in/i })).toHaveAttribute('href', '/login');
+    expect(screen.queryByRole('button', { name: /sign out/i })).not.toBeInTheDocument();
+  });
 });

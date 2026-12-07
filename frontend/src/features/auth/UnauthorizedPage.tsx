@@ -1,5 +1,5 @@
 import { ShieldAlert } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
 import { useAuth } from '../../hooks/useAuth';
@@ -7,7 +7,13 @@ import { ROLE_DASHBOARD_PATHS } from '../../types/auth';
 
 export function UnauthorizedPage() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const homePath = user ? ROLE_DASHBOARD_PATHS[user.role] : '/login';
+
+  const handleSignOut = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-[var(--background)] px-4 text-[var(--foreground)]">
@@ -23,22 +29,26 @@ export function UnauthorizedPage() {
         </div>
         <h1 className="text-lg font-semibold text-[var(--foreground)]">Access Restricted</h1>
         <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-          Your current role does not have permission to view this page.
+          {user
+            ? 'Your current role does not have permission to view this page.'
+            : 'Please sign in with an authorized account to view this page.'}
         </p>
         <div className="mt-6 flex items-center justify-center gap-3">
           <Link
             to={homePath}
             className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
           >
-            Go to my dashboard
+            {user ? 'Go to my dashboard' : 'Go to sign in'}
           </Link>
-          <button
-            type="button"
-            onClick={() => logout()}
-            className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
-          >
-            Sign out
-          </button>
+          {user && (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+            >
+              Sign out
+            </button>
+          )}
         </div>
       </div>
     </div>

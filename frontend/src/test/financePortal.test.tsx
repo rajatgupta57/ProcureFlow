@@ -559,6 +559,34 @@ describe('Finance Portal', () => {
     expect(await screen.findByText('Matched')).toBeInTheDocument();
   });
 
+  it('shows clear pending state instead of invoice not found alert when extraction returns 404', async () => {
+    const inv = sampleInvoice();
+    vi.spyOn(financeService, 'getInvoice').mockResolvedValue(inv);
+    vi.spyOn(financeService, 'getExtraction').mockRejectedValue(
+      new ApiError(404, 'Not Found', `Invoice not found: ${inv.id}`),
+    );
+    vi.spyOn(financeService, 'listDiscrepancies').mockResolvedValue([]);
+    vi.spyOn(financeService, 'getInvoicePaymentSummary').mockResolvedValue({
+      invoiceId: inv.id,
+      invoiceAmount: 1000,
+      paidAmount: 0,
+      outstandingBalance: 1000,
+      currency: 'INR',
+      paymentStatus: 'PENDING',
+    });
+    vi.spyOn(financeService, 'getInvoicePaymentHistory').mockResolvedValue([]);
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: [`/finance/invoices/${inv.id}`],
+      token: createTestJwt('FINANCE'),
+    });
+
+    expect(
+      await screen.findByText('Pending extraction: no AI extraction run has been recorded for this invoice yet.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/invoice not found/i)).not.toBeInTheDocument();
+  });
+
   it('updates payment status to FAILED/REVERSED, displays errors, and invalidates invoice payment cache', async () => {
     const user = userEvent.setup();
     const inv = sampleInvoice();

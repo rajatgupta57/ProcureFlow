@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, ClipboardList, Clock, XCircle } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { DateRangeFilterBar } from '../../components/common/DateRangeFilterBar';
 import { MetricCard } from '../../components/common/MetricCard';
 import { DashboardErrorState, DashboardLoadingState, EmptyState } from '../../components/common/StatePanels';
@@ -12,6 +12,7 @@ import { dashboardService } from '../../services/dashboardService';
 import type { DashboardFilterParams } from '../../types/dashboard';
 
 export function ManagerDashboardPage() {
+  const navigate = useNavigate();
   const [filters, setFilters] = useState<DashboardFilterParams>({ recentLimit: 5 });
 
   const query = useQuery({
@@ -108,14 +109,26 @@ export function ManagerDashboardPage() {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {query.data.pendingRequests.map((item) => (
-                        <tr key={item.requestId} className="hover:bg-slate-50">
+                        <tr
+                          key={item.requestId}
+                          onClick={() => navigate(`/manager/approvals/${item.requestId}`)}
+                          className="cursor-pointer hover:bg-slate-50"
+                        >
                           <td className="py-3 pr-4 font-mono text-xs font-medium text-indigo-700">
-                            <Link to={`/manager/approvals/${item.requestId}`} className="hover:underline">
+                            <Link
+                              to={`/manager/approvals/${item.requestId}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="hover:underline"
+                            >
                               {item.requestNumber}
                             </Link>
                           </td>
                           <td className="py-3 pr-4 text-slate-800">
-                            <Link to={`/manager/approvals/${item.requestId}`} className="hover:underline">
+                            <Link
+                              to={`/manager/approvals/${item.requestId}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="hover:underline"
+                            >
                               {item.title}
                             </Link>
                           </td>
@@ -155,9 +168,19 @@ export function ManagerDashboardPage() {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {query.data.recentDecisions.map((d) => (
-                        <tr key={d.decisionId}>
-                          <td className="py-3 pr-4 font-mono text-xs font-medium text-slate-900">
-                            {d.requestNumber}
+                        <tr
+                          key={d.decisionId}
+                          onClick={() => navigate(`/manager/approvals/${d.purchaseRequestId}`)}
+                          className="cursor-pointer hover:bg-slate-50"
+                        >
+                          <td className="py-3 pr-4 font-mono text-xs font-medium text-indigo-700">
+                            <Link
+                              to={`/manager/approvals/${d.purchaseRequestId}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="hover:underline"
+                            >
+                              {d.requestNumber}
+                            </Link>
                           </td>
                           <td className="py-3 pr-4">
                             <StatusBadge status={d.decision} />

@@ -386,7 +386,8 @@ export function InvoiceDetailsPage() {
               <p role="status" className="mt-4 text-xs text-slate-500">
                 Loading extraction status...
               </p>
-            ) : extractionQuery.isError ? (
+            ) : extractionQuery.isError &&
+              !(extractionQuery.error instanceof ApiError && extractionQuery.error.status === 404) ? (
               <div
                 role="alert"
                 className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
@@ -530,7 +531,9 @@ export function InvoiceDetailsPage() {
                 )}
               </div>
             ) : (
-              <p className="mt-4 text-xs text-slate-500">No extraction run recorded yet.</p>
+              <p className="mt-4 text-xs text-slate-500">
+                Pending extraction: no AI extraction run has been recorded for this invoice yet.
+              </p>
             )}
           </section>
 

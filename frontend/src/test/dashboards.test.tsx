@@ -1,7 +1,10 @@
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmployeeDashboardPage } from '../features/employee/EmployeeDashboardPage';
 import { FinanceDashboardPage } from '../features/finance/FinanceDashboardPage';
+import { ManagerDashboardPage } from '../features/manager/ManagerDashboardPage';
 import { ApiError } from '../services/apiClient';
 import { dashboardService } from '../services/dashboardService';
 import { createTestJwt, renderWithProviders } from './testUtils';
@@ -122,5 +125,48 @@ describe('Dashboard Pages', () => {
     expect(screen.getByText('INV-DISC-1')).toBeInTheDocument();
     expect(screen.getByText('Monthly Expenditure (INR)')).toBeInTheDocument();
     expect(screen.getByText('2026-11')).toBeInTheDocument();
+  });
+
+  it('navigates to approval review when clicking a manager dashboard purchase request row', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(dashboardService, 'getManagerDashboard').mockResolvedValue({
+      pendingApprovalCount: 1,
+      totalDecisions: 1,
+      decisionCountsByType: { APPROVED: 1, REJECTED: 0 },
+      pendingRequests: [
+        {
+          requestId: 'pr-pending-1',
+          requestNumber: 'PR-2026-000099',
+          title: 'DEMO Chairs',
+          requestedByName: 'DEMO Employee',
+          vendorName: 'DEMO - Northstar Office Supplies',
+          requiredDate: '2026-12-20',
+          estimatedAmount: 59000,
+          createdAt: '2026-12-01T09:00:00Z',
+        },
+      ],
+      recentDecisions: [
+        {
+          decisionId: 'dec-1',
+          purchaseRequestId: 'pr-decided-1',
+          requestNumber: 'PR-2026-000098',
+          decision: 'APPROVED',
+          reason: 'Approved',
+          decidedAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/dashboard/manager" element={<ManagerDashboardPage />} />
+        <Route path="/manager/approvals/:id" element={<div>Approval Review Page</div>} />
+      </Routes>,
+      { initialEntries: ['/dashboard/manager'], token: createTestJwt('MANAGER') },
+    );
+
+    expect(await screen.findByText('PR-2026-000099')).toBeInTheDocument();
+    await user.click(screen.getByText('DEMO Employee'));
+    expect(await screen.findByText('Approval Review Page')).toBeInTheDocument();
   });
 });
