@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { parseAuthUserFromJwt } from '../lib/jwt';
@@ -116,5 +116,80 @@ describe('Authentication', () => {
     expect(parseAuthUserFromJwt(expired)).toBeNull();
     const valid = createTestJwt('AUDITOR', { expOffsetSeconds: 600 });
     expect(parseAuthUserFromJwt(valid)?.role).toBe('AUDITOR');
+  });
+
+  it('wakes backend once on login mount without sending credentials prematurely', async () => {
+    let resolveHealth!: () => void;
+    const healthSpy = vi.spyOn(authService, 'checkHealth').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveHealth = resolve;
+        }),
+    );
+    const loginSpy = vi.spyOn(authService, 'login');
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ['/login'] });
+
+    expect(await screen.findByText('Connecting to server...')).toBeInTheDocument();
+    expect(healthSpy).toHaveBeenCalledTimes(1);
+    expect(loginSpy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveHealth();
+    });
+
+    expect(await screen.findByText('Server is ready.')).toBeInTheDocument();
+    expect(healthSpy).toHaveBeenCalledTimes(1);
+    expect(loginSpy).not.toHaveBeenCalled();
+  });
+
+  it('transitions to waking status when health check is slow without blocking input', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveHealth!: () => void;
+      vi.spyOn(authService, 'checkHealth').mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveHealth = resolve;
+          }),
+      );
+
+      renderWithProviders(<AppRoutes />, { initialEntries: ['/login'] });
+
+      expect(screen.getByText('Connecting to server...')).toBeInTheDocument();
+      expect(screen.getByLabelText(/corporate email/i)).toBeEnabled();
+      expect(screen.getByLabelText(/password/i)).toBeEnabled();
+
+      await act(async () => {
+        vi.advanceTimersByTime(2600);
+      });
+
+      expect(screen.getByText('Server is waking up. This may take a minute...')).toBeInTheDocument();
+
+      await act(async () => {
+        resolveHealth();
+      });
+
+      expect(screen.getByText('Server is ready.')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows unavailable status on health timeout and allows manual retry', async () => {
+    const user = userEvent.setup();
+    const healthSpy = vi
+      .spyOn(authService, 'checkHealth')
+      .mockRejectedValueOnce(new ApiError(0, 'Request Timeout', 'The request timed out.'))
+      .mockResolvedValueOnce(undefined);
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ['/login'] });
+
+    expect(await screen.findByText('Server unavailable. Please retry.')).toBeInTheDocument();
+    expect(healthSpy).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('Server is ready.')).toBeInTheDocument();
+    expect(healthSpy).toHaveBeenCalledTimes(2);
   });
 });

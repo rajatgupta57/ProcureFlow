@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Lock, Mail } from 'lucide-react';
-import { useState } from 'react';
+import { AlertCircle, CheckCircle2, Loader2, Lock, Mail, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import { BrandLogo } from '../../components/common/BrandLogo';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
 import { useAuth } from '../../hooks/useAuth';
 import { ApiError } from '../../services/apiClient';
+import { authService } from '../../services/authService';
 import { ROLE_DASHBOARD_PATHS } from '../../types/auth';
 
 const loginSchema = z.object({
@@ -16,12 +17,75 @@ const loginSchema = z.object({
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
+type ServerStatus = 'connecting' | 'waking' | 'ready' | 'unavailable';
+
+const WAKING_THRESHOLD_MS = 2500;
 
 export function LoginPage() {
   const { isAuthenticated, user, login, sessionMessage, clearSessionMessage } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [serverStatus, setServerStatus] = useState<ServerStatus>('connecting');
+  const [isOffline, setIsOffline] = useState(false);
+  const activeCheckRef = useRef<AbortController | null>(null);
+  const wakingTimerRef = useRef<number | null>(null);
+
+  const clearWakingTimer = useCallback(() => {
+    if (wakingTimerRef.current !== null) {
+      window.clearTimeout(wakingTimerRef.current);
+      wakingTimerRef.current = null;
+    }
+  }, []);
+
+  const runHealthCheck = useCallback(async () => {
+    activeCheckRef.current?.abort();
+    clearWakingTimer();
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setIsOffline(true);
+      setServerStatus('unavailable');
+      return;
+    }
+
+    const controller = new AbortController();
+    activeCheckRef.current = controller;
+    setIsOffline(false);
+    setServerStatus('connecting');
+
+    wakingTimerRef.current = window.setTimeout(() => {
+      if (!controller.signal.aborted) {
+        setServerStatus('waking');
+      }
+    }, WAKING_THRESHOLD_MS);
+
+    try {
+      await authService.checkHealth(controller.signal);
+      if (!controller.signal.aborted) {
+        clearWakingTimer();
+        setServerStatus('ready');
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        clearWakingTimer();
+        setIsOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
+        setServerStatus('unavailable');
+      }
+    } finally {
+      if (activeCheckRef.current === controller) {
+        activeCheckRef.current = null;
+      }
+    }
+  }, [clearWakingTimer]);
+
+  useEffect(() => {
+    if (isAuthenticated && user) return;
+    void runHealthCheck();
+    return () => {
+      activeCheckRef.current?.abort();
+      clearWakingTimer();
+    };
+  }, [isAuthenticated, user, runHealthCheck, clearWakingTimer]);
 
   const fromLocation = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
   const fromPath =
@@ -79,6 +143,45 @@ export function LoginPage() {
         </div>
 
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm sm:p-8">
+          <div
+            role="status"
+            aria-live="polite"
+            className={`mb-5 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+              serverStatus === 'ready'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : serverStatus === 'unavailable'
+                  ? 'border-amber-200 bg-amber-50 text-amber-800'
+                  : 'border-slate-200 bg-slate-50 text-slate-600'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {serverStatus === 'ready' ? (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : serverStatus === 'unavailable' ? (
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+              )}
+              <span>
+                {serverStatus === 'connecting' && 'Connecting to server...'}
+                {serverStatus === 'waking' && 'Server is waking up. This may take a minute...'}
+                {serverStatus === 'ready' && 'Server is ready.'}
+                {serverStatus === 'unavailable' &&
+                  (isOffline ? 'You appear to be offline. Please retry.' : 'Server unavailable. Please retry.')}
+              </span>
+            </div>
+            {serverStatus === 'unavailable' && (
+              <button
+                type="button"
+                onClick={() => void runHealthCheck()}
+                className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-300 bg-white px-2 py-0.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                Retry
+              </button>
+            )}
+          </div>
+
           {bannerMessage && (
             <div
               role="alert"
